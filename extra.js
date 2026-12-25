@@ -327,3 +327,95 @@ const Extra = (function () {
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind); else bind();
 })();
 
+
+/* ---- あそび場: ミニゲーム3種と毎日の目標 ---- */
+(function () {
+  const $ = id => document.getElementById(id);
+  const cool = {};
+  let timers = [];
+  const stop = () => { timers.forEach(clearInterval); timers = []; };
+  const BTN = 'display:block;width:100%;margin:8px 0;padding:13px;font-size:16px;font-weight:700;border:none;border-radius:12px;color:#fff;background:#3b8f4a';
+  const open = document.createElement('button');
+  open.textContent = '🎯 あそぶ';
+  open.style.cssText = 'position:fixed;left:10px;bottom:calc(128px + env(safe-area-inset-bottom,0px));z-index:20;padding:9px 14px;font-size:14px;font-weight:700;border-radius:20px;border:2px solid #fff;background:#e9883a;color:#fff;box-shadow:0 3px 10px rgba(0,0,0,.3)';
+  document.body.appendChild(open);
+  const wrap = document.createElement('div');
+  wrap.style.cssText = 'position:fixed;inset:0;z-index:900;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.4)';
+  wrap.innerHTML = '<div style="width:min(92vw,380px);max-height:88vh;overflow:auto;box-sizing:border-box;padding:16px;border-radius:18px;background:#fffaf0;color:#3d2b1c;touch-action:manipulation;user-select:none;-webkit-user-select:none"><button style="float:right;width:40px;height:40px;border:none;border-radius:20px;background:#eadfc6;font-size:20px;color:#3d2b1c">✕</button><div></div></div>';
+  document.body.appendChild(wrap);
+  const body = wrap.querySelector('div > div');
+  const close = () => { stop(); wrap.style.display = 'none'; };
+  wrap.querySelector('button').onclick = close;
+  open.onclick = () => { wrap.style.display = 'flex'; menu(); };
+
+  const GOALS = [
+    { name: '作物を10個収穫', need: 10, pay: 120, get: s => s.stats.harvest },
+    { name: '注文を1件届ける', need: 1, pay: 150, get: s => s.stats.orders },
+    { name: 'ミニゲームを3回遊ぶ', need: 3, pay: 100, get: s => s.played || 0 }
+  ];
+  function daily() {
+    const s = Game.get(); if (!s) return null;
+    if (!s.daily || s.daily.day !== s.day) s.daily = { day: s.day, base: GOALS.map(g => g.get(s)), done: [] };
+    GOALS.forEach((g, i) => {
+      if (!s.daily.done[i] && g.get(s) - s.daily.base[i] >= g.need) { s.daily.done[i] = 1; Game.earn(g.pay); Game.toast('今日の目標「' + g.name + '」達成！ +' + g.pay, 'good'); Game.save(); }
+    });
+    return s.daily;
+  }
+  function menu() {
+    stop(); const s = Game.get(), d = daily();
+    body.innerHTML = '<h3 style="margin:4px 0 8px">あそび場</h3>' +
+      [['chop', '🪓 薪割り（タイミング）'], ['weed', '🌿 草むしり（花は抜かない）'], ['bug', '🦋 ちょうちょ集め']].map(g => '<button data-g="' + g[0] + '" style="' + BTN + '">' + g[1] + '</button>').join('') +
+      '<h4 style="margin:12px 0 4px">今日の目標</h4>' + GOALS.map((g, i) => '<div style="margin:4px 0">' + (d.done[i] ? '✅ ' : '⬜ ') + g.name + '（' + Math.min(g.need, g.get(s) - d.base[i]) + '/' + g.need + '）+' + g.pay + '</div>').join('');
+    body.querySelectorAll('[data-g]').forEach(b => b.onclick = () => {
+      const id = b.dataset.g, wait = Math.ceil(((cool[id] || 0) - Date.now()) / 1000);
+      if (wait > 0) { b.textContent = 'あと' + wait + '秒で遊べます'; return; }
+      GAMES[id]();
+    });
+  }
+  function finish(id, coins, text) {
+    stop(); cool[id] = Date.now() + 45000;
+    const s = Game.get(); s.played = (s.played || 0) + 1;
+    if (coins > 0) Game.earn(coins);
+    daily(); Game.save();
+    body.innerHTML = '<h3>' + text + '</h3><p style="font-size:20px">+' + coins + ' コイン</p><button style="' + BTN + '">もどる</button>';
+    body.querySelector('button').onclick = menu;
+  }
+  const GAMES = {
+    chop() {
+      let pos = 0, dir = 1, round = 0, coins = 0, combo = 0;
+      body.innerHTML = '<h3>薪割り</h3><p>緑の場所で「割る！」（5回）</p><div style="position:relative;height:34px;background:#d8c6a0;border-radius:8px;overflow:hidden"><div style="position:absolute;left:40%;width:20%;height:100%;background:#5cb85c"></div><div id="mk" style="position:absolute;width:6px;height:100%;background:#4a2f1b"></div></div><div id="msg" style="height:26px;margin-top:6px;font-weight:700"></div><button id="hit" style="' + BTN + '">割る！</button>';
+      timers.push(setInterval(() => { pos += dir * (1.6 + round * 0.4); if (pos >= 98 || pos <= 0) { dir *= -1; pos = Math.max(0, Math.min(98, pos)); } $('mk').style.left = pos + '%'; }, 16));
+      $('hit').onpointerdown = () => {
+        const ok = pos > 38 && pos < 60; combo = ok ? combo + 1 : 0; coins += ok ? 10 + combo * 4 : 0;
+        $('msg').textContent = ok ? 'パカッ！ ' + combo + 'コンボ' : 'はずれ…'; Sound.sfx(ok ? 'place' : 'ui');
+        if (++round >= 5) finish('chop', coins, '薪割り おしまい');
+      };
+    },
+    weed() {
+      let score = 0, left = 20;
+      body.innerHTML = '<h3>草むしり</h3><p id="info"></p><div id="grid" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px"></div>';
+      const cells = Array.from({ length: 9 }, () => { const b = document.createElement('button'); b.style.cssText = 'height:72px;font-size:36px;border:none;border-radius:12px;background:#8a6a45'; $('grid').appendChild(b); b.onpointerdown = () => { if (!b.textContent) return; score = Math.max(0, score + (b.textContent === '🌿' ? 1 : -2)); b.textContent = ''; Sound.sfx('ui'); }; return b; });
+      const info = () => { $('info').textContent = '残り' + left + '秒　抜いた数 ' + score; };
+      timers.push(setInterval(() => { cells.forEach(c => { if (Math.random() < 0.45) c.textContent = ''; }); const c = cells[Math.floor(Math.random() * 9)]; c.textContent = Math.random() < 0.75 ? '🌿' : '🌷'; info(); }, 550));
+      timers.push(setInterval(() => { if (--left <= 0) finish('weed', score * 6, '草むしり おしまい'); else info(); }, 1000));
+      info();
+    },
+    bug() {
+      let score = 0, left = 20;
+      body.innerHTML = '<h3>ちょうちょ集め</h3><p id="info"></p><div id="field" style="position:relative;height:300px;border-radius:14px;background:linear-gradient(#bfe6ff,#9fd27a);overflow:hidden"><button id="fly" style="position:absolute;width:64px;height:64px;font-size:38px;border:none;background:transparent;transition:left .7s,top .7s">🦋</button></div>';
+      const fly = $('fly'), move = () => { fly.style.left = Math.random() * 78 + '%'; fly.style.top = Math.random() * 75 + '%'; };
+      const info = () => { $('info').textContent = '残り' + left + '秒　つかまえた数 ' + score; };
+      fly.onpointerdown = () => { score++; Sound.sfx('place'); fly.style.transition = 'none'; move(); fly.offsetWidth; fly.style.transition = 'left .7s,top .7s'; info(); };
+      move(); info();
+      timers.push(setInterval(move, 850));
+      timers.push(setInterval(() => { if (--left <= 0) finish('bug', score * 8, 'ちょうちょ集め おしまい'); else info(); }, 1000));
+    }
+  };
+  setInterval(() => {
+    if (typeof Game === 'undefined' || !Game.get()) return;
+    daily();
+    // お知らせや「眠る」ボタンで時計の枠が伸びても、視点ボタンが重ならないようにする
+    const cam = $('cam'), clock = $('clock');
+    if (cam && clock && cam.getBoundingClientRect().top < window.innerHeight / 2) cam.style.top = (clock.getBoundingClientRect().bottom + 8 - (cam.offsetParent ? cam.offsetParent.getBoundingClientRect().top : 0)) + 'px';
+  }, 700);
+})();
