@@ -6,7 +6,7 @@ const Sound = {};
 (function () {
   let ctx = null, master, musicG, sfxG, ambG, verb, noiseBuf;
   const vol = { master: 0.8, music: 0.55, sfx: 0.8, amb: 0.7 };
-  let wind, windF, rain, rainF, windG, rainG, lastChord = -1, nextNote = 0, nextBird = 2, cricketOsc, cricketG, pad = [], padG = null, chordIdx = 0, nextChord = 0, muted = false, hasBgm = false;
+  let wind, windF, rain, rainF, windG, rainG, lastChord = -1, nextNote = 0, nextBird = 2, cricketOsc, cricketG, pad = [], padG = null, chordIdx = 0, nextChord = 0, muted = false;
   const NOTE = { C4: 261.63, D4: 293.66, E4: 329.63, G4: 392.0, A4: 440.0, B4: 493.88, C5: 523.25, D5: 587.33, E5: 659.25, G5: 783.99, A5: 880.0, F4: 349.23, F5: 698.46 };
   const CHORDS = [[130.81, 164.81, 196.0], [110.0, 164.81, 220.0], [87.31, 130.81, 174.61], [98.0, 146.83, 196.0]];
   const SCALES = [['C4', 'D4', 'E4', 'G4', 'A4', 'C5', 'D5', 'E5', 'G5'], ['A4', 'C5', 'E4', 'G4', 'D5', 'E5', 'C4'], ['F4', 'A4', 'C5', 'E4', 'G4', 'D5', 'F5'], ['G4', 'B4', 'D5', 'E4', 'A4', 'G5', 'D4']];
@@ -35,9 +35,17 @@ const Sound = {};
     const slow = ctx.createOscillator(); slow.frequency.value = 0.35; const sg = ctx.createGain(); sg.gain.value = 0.5; slow.connect(sg); sg.connect(cricketG.gain);
     cricketOsc.start(); am.start(); slow.start();
     padG = ctx.createGain(); padG.gain.value = 0.35; padG.connect(musicG); padG.connect(verb);
-    const bgm = new Audio('うどんスープ.mp3'); bgm.loop = true;
-    const bg = ctx.createGain(); bg.gain.value = 1.4; ctx.createMediaElementSource(bgm).connect(bg); bg.connect(musicG);
-    bgm.addEventListener('playing', () => { padG.disconnect(); hasBgm = true; });
+    // BGM: bgm.mp3 を優先し、見つからなければ元のファイル名を試す
+    const srcs = ['bgm.mp3', 'うどんスープ.mp3', 'うどんスープ.mp3'.normalize('NFD')];
+    let si = 0;
+    const bgm = new Audio(srcs[0]); bgm.loop = true; bgm.preload = 'auto';
+    const bg = ctx.createGain(); bg.gain.value = 1.4;
+    ctx.createMediaElementSource(bgm).connect(bg); bg.connect(musicG);
+    bgm.addEventListener('playing', () => { padG.disconnect(); });
+    bgm.addEventListener('error', () => {
+      if (++si < srcs.length) { bgm.src = srcs[si]; bgm.play().catch(() => {}); }
+      else if (Game.toast) Game.toast('BGMが見つかりません。GitHubにbgm.mp3を置いてください', 'warn');
+    });
     bgm.play().catch(() => {});
     nextNote = ctx.currentTime + 1.5; nextChord = ctx.currentTime + 0.1;
     if (muted) master.gain.value = 0;
@@ -138,7 +146,6 @@ const Sound = {};
       }
     }
     // メロディ
-    if (hasBgm) return;
     if (t > nextNote) {
       const sparse = env.season === 3 ? 1.6 : env.night > 0.5 ? 1.3 : 1;
       nextNote = t + (0.7 + Math.random() * 1.6) * sparse;
