@@ -341,9 +341,10 @@ const Extra = (function () {
   document.body.appendChild(open);
   const wrap = document.createElement('div');
   wrap.style.cssText = 'position:fixed;inset:0;z-index:900;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.4)';
-  wrap.innerHTML = '<div style="width:min(92vw,380px);max-height:88vh;overflow:auto;box-sizing:border-box;padding:16px;border-radius:18px;background:#fffaf0;color:#3d2b1c;touch-action:manipulation;user-select:none;-webkit-user-select:none"><button style="float:right;width:40px;height:40px;border:none;border-radius:20px;background:#eadfc6;font-size:20px;color:#3d2b1c">✕</button><div></div></div>';
+  wrap.innerHTML = '<div style="width:min(92vw,380px);max-height:88vh;overflow:auto;box-sizing:border-box;padding:16px;border-radius:18px;background:#fffaf0;color:#3d2b1c;touch-action:manipulation;user-select:none;-webkit-user-select:none"><button style="float:right;width:40px;height:40px;border:none;border-radius:20px;background:#eadfc6;font-size:20px;color:#3d2b1c">✕</button><div class="asobi-body"></div></div>';
   document.body.appendChild(wrap);
-  const body = wrap.querySelector('div > div');
+  const body = wrap.querySelector('.asobi-body');
+  wrap.addEventListener('click', e => { if (e.target === wrap) close(); });
   const close = () => { stop(); wrap.style.display = 'none'; };
   wrap.querySelector('button').onclick = close;
   open.onclick = () => { wrap.style.display = 'flex'; menu(); };
@@ -367,10 +368,17 @@ const Extra = (function () {
       [['chop', '🪓 薪割り（タイミング）'], ['weed', '🌿 草むしり（花は抜かない）'], ['bug', '🦋 ちょうちょ集め']].map(g => '<button data-g="' + g[0] + '" style="' + BTN + '">' + g[1] + '</button>').join('') +
       '<h4 style="margin:12px 0 4px">今日の目標</h4>' + GOALS.map((g, i) => '<div style="margin:4px 0">' + (d.done[i] ? '✅ ' : '⬜ ') + g.name + '（' + Math.min(g.need, g.get(s) - d.base[i]) + '/' + g.need + '）+' + g.pay + '</div>').join('');
     body.querySelectorAll('[data-g]').forEach(b => b.onclick = () => {
-      const id = b.dataset.g, wait = Math.ceil(((cool[id] || 0) - Date.now()) / 1000);
-      if (wait > 0) { b.textContent = 'あと' + wait + '秒で遊べます'; return; }
-      GAMES[id]();
+      if ((cool[b.dataset.g] || 0) <= Date.now()) GAMES[b.dataset.g]();
     });
+    const tick = () => body.querySelectorAll('[data-g]').forEach(b => {
+      b.dataset.name = b.dataset.name || b.textContent;
+      const wait = Math.ceil(((cool[b.dataset.g] || 0) - Date.now()) / 1000);
+      b.disabled = wait > 0; b.style.opacity = wait > 0 ? 0.55 : 1;
+      b.textContent = b.dataset.name + (wait > 0 ? '（あと' + wait + '秒）' : '');
+    });
+    tick(); timers.push(setInterval(tick, 500));
+    body.insertAdjacentHTML('beforeend', '<button data-close style="' + BTN + ';background:#8a7a66">閉じる（ゲームにもどる）</button>');
+    body.querySelector('[data-close]').onclick = close;
   }
   function finish(id, coins, text) {
     stop(); cool[id] = Date.now() + 45000;
