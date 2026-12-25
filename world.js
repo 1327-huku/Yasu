@@ -310,7 +310,7 @@ const World = {};
     grassMesh.userData.max = gi; grassMesh.count = gi; grassMesh.frustumCulled = false; grassMesh.receiveShadow = true;
     scene.add(grassMesh);
     // 未開墾マスの野草(畑拡張で消える)
-    const FG = 16, per = [];
+    const FG = 22, per = [];
     fieldGrass = new THREE.InstancedMesh(tuft, grassMat, GRID * GRID * FG);
     fieldGrass.frustumCulled = false; fieldGrass.receiveShadow = true;
     fieldGrass.userData.tiles = [];
@@ -322,6 +322,7 @@ const World = {};
       const v = 0.8 + r() * 0.35; col.setRGB(v, v, v * 0.92); fieldGrass.setColorAt(idx, col);
     }
     World.fieldGrassPer = FG;
+    World.fieldGrassBase = fieldGrass.instanceMatrix.array.slice();
     scene.add(fieldGrass);
     // 花
     const fp = Models.flowerParts();
@@ -441,11 +442,16 @@ const World = {};
     if (World.onSeason) World.onSeason(s0, bt);
   }
   World.revealFieldTile = function (i, j, unlocked) {
-    const FG = World.fieldGrassPer, m = new THREE.Matrix4();
-    // 解放された場所の野草を隠す / 未解放なら再表示はしない
-    if (!unlocked) return;
-    const z = new THREE.Matrix4().makeScale(0, 0, 0);
-    for (let k = 0; k < FG; k++) fieldGrass.setMatrixAt((j * GRID + i) * FG + k, z);
+    // 耕せる土地: 草を全部消さず、低い草を数本だけ残して周りの草地となじませる
+    if (!unlocked || !World.fieldGrassBase) return;
+    const FG = World.fieldGrassPer, base = World.fieldGrassBase, m = new THREE.Matrix4();
+    const p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3();
+    for (let k = 0; k < FG; k++) {
+      const id = (j * GRID + i) * FG + k;
+      if (k < 4) { m.fromArray(base, id * 16).decompose(p, q, s); s.multiplyScalar(0.28); m.compose(p, q, s); }
+      else m.makeScale(0, 0, 0);
+      fieldGrass.setMatrixAt(id, m);
+    }
     fieldGrass.instanceMatrix.needsUpdate = true;
   };
 
