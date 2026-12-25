@@ -227,7 +227,7 @@ const Extra = (function () {
         g.position.set(x, World.H(x, -23), -23); World.scene.add(g); meshes[n] = g;
       } else if (!own && meshes[n]) { World.scene.remove(meshes[n]); meshes[n] = null; }
     });
-    if (!ranchDeco && World.buildings) { ranchDeco = Gfx.ranch(); World.scene.add(ranchDeco); Gfx.upgrade(); }
+    if (!ranchDeco && World.buildings) { ranchDeco = Gfx.ranch(); World.scene.add(ranchDeco); }
     const s = S(); s.chapter = s.chapter || 0;
     const c = STORY[s.chapter];
     if (c && c[2](s)) { s.chapter++; Game.earn(c[3]); Game.toast('ものがたり「' + c[0] + '」達成！ +' + fmt(c[3]) + ' コイン', 'good'); Game.save(); }
@@ -334,91 +334,3 @@ const Extra = (function () {
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind); else bind();
 })();
 
-/* ---- 写実化: 素材の質感・凹凸、空の映り込み、小石や下草、画面の周辺減光 ---- */
-(function () {
-  const NOISE = `varying vec3 vRPos;
-float rh3(vec3 p){ p = fract(p*0.3183099 + 0.1); p *= 17.0; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
-float rn(vec3 x){ vec3 i = floor(x), f = fract(x); f = f*f*(3.0-2.0*f);
-  return mix(mix(mix(rh3(i),rh3(i+vec3(1,0,0)),f.x), mix(rh3(i+vec3(0,1,0)),rh3(i+vec3(1,1,0)),f.x), f.y),
-             mix(mix(rh3(i+vec3(0,0,1)),rh3(i+vec3(1,0,1)),f.x), mix(rh3(i+vec3(0,1,1)),rh3(i+vec3(1,1,1)),f.x), f.y), f.z); }`;
-  function enhance(mat, bump) {
-    if (!mat.isMeshStandardMaterial || mat.userData.real) return;
-    mat.userData.real = true;
-    const prev = mat.onBeforeCompile, key = mat.customProgramCacheKey.call(mat);
-    mat.onBeforeCompile = function (sh, r) {
-      prev.call(this, sh, r);
-      sh.vertexShader = 'varying vec3 vRPos;\n' + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
-        #ifdef USE_INSTANCING
-          vRPos = (instanceMatrix * vec4(position, 1.0)).xyz;
-        #else
-          vRPos = position;
-        #endif`);
-      let f = NOISE + '\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
-        float rFade = 1.0 - smoothstep(35.0, 110.0, length(vViewPosition));
-        float rBig = rn(vRPos*0.35), rMid = rn(vRPos*2.3), rFine = rn(vRPos*11.0);
-        diffuseColor.rgb *= 1.0 + (rBig-0.5)*0.24 + ((rMid-0.5)*0.22 + (rFine-0.5)*0.18)*rFade;
-        diffuseColor.rgb *= mix(vec3(1.0), vec3(1.07, 1.0, 0.9), smoothstep(0.55, 0.85, rn(vRPos*0.13)));`);
-      if (bump) f = f.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        {
-          float h = (rn(vRPos*5.0) + rn(vRPos*14.0)*0.4) * (1.0 - smoothstep(20.0, 60.0, length(vViewPosition)));
-          vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition);
-          vec3 r1 = cross(sy, normal), r2 = cross(normal, sx);
-          float det = dot(sx, r1);
-          normal = normalize(abs(det)*normal - sign(det)*(dFdx(h)*r1 + dFdy(h)*r2)*0.09);
-        }`);
-      sh.fragmentShader = f;
-    };
-    mat.customProgramCacheKey = () => key + (bump ? '|realB' : '|real');
-    mat.envMapIntensity = 0.3;
-    mat.needsUpdate = true;
-  }
-  function environment() {
-    const sky = new THREE.Scene(), c = document.createElement('canvas'); c.width = 16; c.height = 128;
-    const x = c.getContext('2d'), g = x.createLinearGradient(0, 0, 0, 128);
-    g.addColorStop(0, '#5f8fd0'); g.addColorStop(0.48, '#e8f1f8'); g.addColorStop(0.52, '#8a8f5c'); g.addColorStop(1, '#3d3a26');
-    x.fillStyle = g; x.fillRect(0, 0, 16, 128);
-    sky.add(new THREE.Mesh(new THREE.SphereGeometry(10, 24, 16), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), side: THREE.BackSide })));
-    const pm = new THREE.PMREMGenerator(World.renderer);
-    World.scene.environment = pm.fromScene(sky, 0.04).texture; pm.dispose();
-  }
-  function clutter() {
-    let seed = 7; const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), s = new THREE.Vector3(), col = new THREE.Color();
-    function scatter(geo, colors, n, size, flat, lift) {
-      const mesh = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ roughness: 0.95, side: THREE.DoubleSide }), n);
-      let i = 0, guard = 0, cx = 0, cz = 0;
-      while (i < n && guard++ < n * 10) {
-        if (i % 6 === 0 || guard % 9 === 0) { const a = r() * Math.PI * 2, d = 14 + Math.sqrt(r()) * 46; cx = Math.cos(a) * d; cz = Math.sin(a) * d; }
-        const x = cx + (r() - 0.5) * 2.4, z = cz + (r() - 0.5) * 2.4;
-        if (World.blocked(x, z, 0.2) || World.H(x, z) < 0) continue;
-        const k = size * (0.5 + r());
-        e.set(flat ? -Math.PI / 2 + (r() - 0.5) * 0.4 : r() * 3, flat ? 0 : r() * 3, r() * 6); q.setFromEuler(e);
-        m.compose(p.set(x, World.H(x, z) + lift, z), q, s.set(k, flat ? k : k * 0.6, k));
-        mesh.setMatrixAt(i, m); mesh.setColorAt(i, col.set(colors[Math.floor(r() * colors.length)])); i++;
-      }
-      mesh.count = i; mesh.receiveShadow = true; mesh.castShadow = !flat; mesh.frustumCulled = false; World.scene.add(mesh);
-    }
-    scatter(new THREE.DodecahedronGeometry(1, 0), ['#9b958a', '#7f7a70', '#b4ab9b', '#6e675c'], 700, 0.2, false, 0.04);
-    scatter(new THREE.CircleGeometry(1, 3), ['#5f8a32', '#78a43e', '#4d7a2c'], 1800, 0.22, true, 0.07);
-    scatter(new THREE.CircleGeometry(1, 5), ['#a87c3c', '#8c5f2e', '#c49a4a'], 600, 0.11, true, 0.05);
-  }
-  let ready = false, ticks = 0;
-  setInterval(() => {
-    if (typeof World === 'undefined' || !World.renderer || !World.buildings) return;
-    if (!ready) {
-      ready = true; environment(); clutter();
-      const v = document.createElement('div');
-      v.style.cssText = 'position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 45%,transparent 55%,rgba(10,20,15,.38) 100%)';
-      document.getElementById('gl').insertAdjacentElement('afterend', v);
-    }
-    const low = World.quality === 'low', bumpOk = !low && World.renderer.capabilities.isWebGL2;
-    const night = (World.env && World.env.night) || 0, scan = ticks++ % 3 === 0;
-    World.scene.traverse(o => {
-      if (!o.material) return;
-      for (const mat of [].concat(o.material)) {
-        if (scan && !low) enhance(mat, bumpOk && !o.isInstancedMesh);
-        if (mat.userData.real) mat.envMapIntensity = 0.3 * (1 - night * 0.85);
-      }
-    });
-  }, 1000);
-})();
