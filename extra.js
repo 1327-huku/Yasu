@@ -1,4 +1,72 @@
 'use strict';
+/* ---- 設備グラフィック ---- */
+const Gfx = (function () {
+  const mats = {}, spin = [], flames = [], bubbles = [], lamps = [];
+  const mat = (c, o) => mats[c + JSON.stringify(o || 0)] || (mats[c + JSON.stringify(o || 0)] = new THREE.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.75, flatShading: true }, o)));
+  function add(g, geo, c, x, y, z, o) { const m = new THREE.Mesh(geo, typeof c === 'string' ? mat(c, o) : c); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; g.add(m); return m; }
+  const box = (g, c, x, y, z, w, h, d) => add(g, new THREE.BoxGeometry(w, h, d), c, x, y, z);
+  const cyl = (g, c, x, y, z, r, h, r2, o) => add(g, new THREE.CylinderGeometry(r, r2 === undefined ? r : r2, h, 14), c, x, y, z, o);
+  const ball = (g, c, x, y, z, r, o) => add(g, new THREE.IcosahedronGeometry(r, 1), c, x, y, z, o);
+  const ring = (g, c, x, y, z, r, t, flat) => { const m = add(g, new THREE.TorusGeometry(r, t, 6, 20), c, x, y, z); if (flat) m.rotation.x = Math.PI / 2; return m; };
+  function wheel(g, c, x, y, z, r, speed) {
+    const w = new THREE.Group(); w.position.set(x, y, z); g.add(w);
+    ring(w, c, 0, 0, 0, r, 0.07);
+    for (let i = 0; i < 4; i++) box(w, c, 0, 0, 0, r * 2, 0.06, 0.06).rotation.z = i * Math.PI / 4;
+    cyl(w, '#4a3426', 0, 0, 0, 0.12, 0.2).rotation.x = Math.PI / 2;
+    spin.push({ o: w, axis: 'z', speed });
+  }
+  function sign(g, text) {
+    const c = document.createElement('canvas'); c.width = 256; c.height = 80;
+    const x = c.getContext('2d');
+    x.fillStyle = '#fff4d6'; x.fillRect(0, 0, 256, 80); x.strokeStyle = '#7a4b2a'; x.lineWidth = 10; x.strokeRect(5, 5, 246, 70);
+    x.fillStyle = '#4a2f1b'; x.font = 'bold 34px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(text, 128, 42);
+    add(g, new THREE.PlaneGeometry(1.6, 0.5), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c) }), 0, 2.32, 1.17);
+  }
+  const PARTS = [
+    g => { cyl(g, '#a9a59c', -0.2, 0.55, 0, 0.6, 0.35); cyl(g, '#c4c0b6', -0.2, 0.9, 0, 0.55, 0.3); cyl(g, '#d8a94e', -0.2, 1.3, 0, 0.4, 0.45, 0.1); wheel(g, '#8a5a36', 0.85, 0.95, 0.3, 0.6, 1.2); ball(g, '#efe3c4', 0.6, 0.5, -0.5, 0.3); },
+    g => { [[-0.55, 0], [0.55, 0.2], [0, -0.5]].forEach(([x, z]) => { cyl(g, '#a8743f', x, 0.72, z, 0.38, 0.75, 0.32); ring(g, '#3f3a36', x, 0.55, z, 0.37, 0.035, 1); ring(g, '#3f3a36', x, 0.95, z, 0.39, 0.035, 1); ball(g, '#8f9296', x, 1.22, z, 0.2).scale.y = 0.6; }); ball(g, '#f2f5e8', 0.1, 0.55, 0.6, 0.22); },
+    g => { box(g, '#e9eef0', 0, 0.7, -0.3, 0.9, 0.7, 0.5); cyl(g, '#bcd9e6', 0, 0.75, 0.3, 0.55, 0.6, 0.4, { transparent: true, opacity: 0.55 }); const w = new THREE.Group(); w.position.set(0, 0.9, 0.3); g.add(w); cyl(w, '#c9ced3', 0, 0.2, 0, 0.05, 0.9); ring(w, '#c9ced3', 0, -0.15, 0, 0.22, 0.04); spin.push({ o: w, axis: 'y', speed: 5 }); [-0.8, -0.65, 0.8].forEach(x => ball(g, '#fff6e0', x, 0.47, 0.35, 0.13).scale.y = 1.3); },
+    g => { box(g, '#a4503d', 0, 0.65, 0, 1.3, 0.6, 1); const f = ball(g, '#ff8a2a', 0, 0.58, 0.5, 0.18, { emissive: '#ff5a00' }); flames.push(f); cyl(g, '#c9763f', 0, 1.2, 0, 0.55, 0.5, 0.45, { metalness: 0.6, roughness: 0.35 }); cyl(g, '#c2304a', 0, 1.46, 0, 0.5, 0.04); for (let i = 0; i < 5; i++) bubbles.push({ o: ball(g, '#e8647c', Math.sin(i * 2.5) * 0.3, 1.5, Math.cos(i * 2.5) * 0.3, 0.07), p: i }); [0.85, 1.1].forEach(x => { cyl(g, '#c2304a', x, 0.55, 0.5, 0.11, 0.3); cyl(g, '#f4e3b0', x, 0.74, 0.5, 0.13, 0.08); }); },
+    g => { box(g, '#9b6b41', -0.4, 0.95, -0.3, 1, 0.1, 0.8); box(g, '#9b6b41', -0.9, 0.65, -0.3, 0.1, 0.7, 0.8); box(g, '#9b6b41', 0.1, 0.65, -0.3, 0.1, 0.7, 0.8); [[-0.4, 0.55], [-0.4, 1.12]].forEach(([x, y]) => cyl(g, '#f2c14e', x, y, -0.3, 0.35, 0.24)); cyl(g, '#f7d674', 0.65, 0.5, 0.35, 0.42, 0.26); cyl(g, '#d9dde0', 0.7, 0.95, -0.4, 0.25, 0.75); ball(g, '#d9dde0', 0.7, 1.4, -0.4, 0.16); },
+    g => { wheel(g, '#8a5a36', -0.35, 1.15, 0, 0.7, 2); box(g, '#8a5a36', 0.1, 0.6, 0, 1.7, 0.14, 0.4); cyl(g, '#8a5a36', -0.35, 0.8, -0.14, 0.06, 0.7); cyl(g, '#e8e4d8', 0.8, 0.95, 0, 0.12, 0.4).rotation.z = 1.2; [['#e76f8a', 0.55], ['#6fa8dc', 0.9], ['#f2c14e', 0.72]].forEach(([c, x], i) => ball(g, c, x, 0.5, 0.45 + (i === 2 ? 0.25 : 0), 0.19)); }
+  ];
+  function machine(n, name) {
+    const g = new THREE.Group(), roof = ['#c75b45', '#4f7f8f', '#e0a83c', '#8c4f7d', '#5b8a4a', '#5868a8'][n];
+    box(g, '#b9b2a4', 0, 0.1, 0, 2.7, 0.2, 2.5); box(g, '#c99b66', 0, 0.27, 0, 2.5, 0.16, 2.3);
+    for (const x of [-1.15, 1.15]) for (const z of [-1, 1]) cyl(g, '#6b4a2d', x, 1.35, z, 0.08, 2.1);
+    for (const s of [-1, 1]) {
+      const r = box(g, roof, 0, 2.8, s * 0.62, 2.8, 0.12, 1.45); r.rotation.x = s * 0.5;
+      for (let i = -3; i <= 3; i++) box(g, '#fff1d0', i * 0.4, 2.45, s * 1.25, 0.2, 0.16, 0.06);
+    }
+    box(g, '#6b4a2d', 0, 3.17, 0, 2.9, 0.12, 0.14);
+    box(g, '#a87a4d', 0, 1.2, -1.08, 2.3, 1.6, 0.1);
+    const l = ball(g, new THREE.MeshStandardMaterial({ color: '#ffe3a0', emissive: '#ffb347' }), 1.15, 1.9, 1.15, 0.14); lamps.push(l);
+    PARTS[n](g); sign(g, name);
+    for (const x of [-1.6, 1.6]) { cyl(g, '#b5653f', x, 0.2, 1, 0.22, 0.4, 0.16); for (let i = 0; i < 5; i++) ball(g, ['#ff8fab', '#ffd166', '#ffffff', '#c49bff', '#ff7a59'][(i + n) % 5], x + Math.sin(i * 1.3) * 0.16, 0.5 + (i % 2) * 0.08, 1 + Math.cos(i * 1.3) * 0.16, 0.09); }
+    return g;
+  }
+  function ranch() {
+    const g = new THREE.Group(), at = (x, z) => { const p = new THREE.Group(); p.position.set(x, World.H(x, z), z); g.add(p); return p; };
+    for (const [x, z] of [[29, 16], [42, 6], [28, -3.6]]) { const p = at(x, z); box(p, '#7a5133', 0, 0.3, 0, 2, 0.4, 0.8); box(p, '#6cc4e8', 0, 0.52, 0, 1.8, 0.05, 0.62); }
+    for (const [x, z] of [[44.5, 16.5], [43, 16.5], [34.5, -3.2]]) { const p = at(x, z); const h = cyl(p, '#e3bb55', 0, 0.55, 0, 0.55, 1.1); h.rotation.z = Math.PI / 2; for (const d of [-0.3, 0.3]) ring(p, '#a8782c', d, 0.55, 0, 0.56, 0.03).rotation.y = Math.PI / 2; }
+    return g;
+  }
+  let last = 0;
+  (function loop(ms) {
+    const t = (ms || 0) / 1000, dt = Math.min(0.05, t - last); last = t;
+    for (const s of spin) s.o.rotation[s.axis] += s.speed * dt;
+    for (const f of flames) f.scale.set(1, 1 + Math.sin(t * 13) * 0.25, 1);
+    for (const b of bubbles) { const k = (t * 0.9 + b.p * 0.2) % 1; b.o.position.y = 1.46 + k * 0.12; b.o.scale.setScalar(Math.sin(k * Math.PI) + 0.1); }
+    const night = (typeof World !== 'undefined' && World.env && World.env.night) || 0;
+    for (const l of lamps) l.material.emissiveIntensity = 0.15 + night * 1.6;
+    requestAnimationFrame(loop);
+  })();
+  const style = document.createElement('style');
+  style.textContent = '#panel-body .sec{background:linear-gradient(90deg,#4f9a5b,#8cc36a);color:#fff;padding:8px 14px;border-radius:12px;font-weight:700;margin:16px 0 8px;box-shadow:0 3px 8px rgba(40,80,40,.25)}#panel-body .card{background:linear-gradient(180deg,#fffef8,#fbf0d8);color:#3d2b1c;border:1px solid #e3c995;border-radius:16px;box-shadow:0 4px 10px rgba(90,60,20,.16)}#panel-body .card .dm{color:#6d5640}#panel-body .gicon{font-size:30px;margin-right:8px}';
+  document.head.appendChild(style);
+  return { machine, ranch };
+})();
+
 /* 加工場・牧場拡張・解雇・ものがたり */
 const Extra = (function () {
   const S = () => Game.get();
@@ -12,6 +80,7 @@ const Extra = (function () {
     ['約束の景色', '動物を50匹。祖父の夢がかないます。', s => s.animals.length >= 50, 30000]
   ];
   const meshes = [];
+  let ranchDeco = null;
   function caps() { for (const k in CAP) ANIMALS[k].cap = CAP[k] * [1, 2, 4, 6, 10][S().ranch || 0]; }
   function sync() {
     if (!S() || !World.scene) return;
@@ -20,13 +89,11 @@ const Extra = (function () {
     MADE.forEach((m, n) => {
       const own = !!(S().machines || {})[m[0]];
       if (own && !meshes[n]) {
-        const g = new THREE.Group(), x = -7.5 + n * 3;
-        const part = (geo, c, y) => { const o = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: c })); o.position.y = y; o.castShadow = true; g.add(o); };
-        part(new THREE.CylinderGeometry(0.8, 0.9, 1.4, 10), ['#c9a26b', '#8a5a36', '#e8e4d8', '#c4505a', '#e5b83f', '#7d8fb3'][n], 0.7);
-        part(new THREE.ConeGeometry(1.1, 0.7, 10), '#9b4a3a', 1.75);
-        g.position.set(x, World.H(x, -19), -19); World.scene.add(g); meshes[n] = g;
+        const g = Gfx.machine(n, m[5]), x = -8.5 + n * 3.4;
+        g.position.set(x, World.H(x, -19.5), -19.5); World.scene.add(g); meshes[n] = g;
       } else if (!own && meshes[n]) { World.scene.remove(meshes[n]); meshes[n] = null; }
     });
+    if (!ranchDeco) { ranchDeco = Gfx.ranch(); World.scene.add(ranchDeco); }
     const s = S(); s.chapter = s.chapter || 0;
     const c = STORY[s.chapter];
     if (c && c[2](s)) { s.chapter++; Game.earn(c[3]); Game.toast('ものがたり「' + c[0] + '」達成！ +' + fmt(c[3]) + ' コイン', 'good'); Game.save(); }
@@ -40,7 +107,7 @@ const Extra = (function () {
     h += '<div class="sec">加工場</div><p class="sub">① 機械を買う → ② 畑の北側に自動で設置 → ③「つくる」。倉庫の材料が、すぐ商品になります。「収穫したら、その場で売る」はオフにしてね。</p>';
     for (const [id, name, src, n, price, machine, cost] of MADE) {
       const own = (s.machines || {})[id];
-      h += card(machine + ' → ' + name, ITEMS[src].name + ' ' + n + '個で1個(定価' + price + ')　材料 ' + have(src) + '個', own ? 'つくる' : fmt(cost), (own ? 'make:' : 'buy:') + id, own ? have(src) < n : s.coins < cost);
+      h += card('<span class="gicon">' + { flour: '🌾', pickle: '🥒', mayo: '🥚', jam: '🍓', cheese: '🧀', yarn: '🧶' }[id] + '</span>' + machine + ' → ' + name, ITEMS[src].name + ' ' + n + '個で1個(定価' + price + ')　材料 ' + have(src) + '個', own ? 'つくる' : fmt(cost), (own ? 'make:' : 'buy:') + id, own ? have(src) < n : s.coins < cost);
     }
     const r = s.ranch || 0;
     h += '<div class="sec">牧場の拡張</div>' + card('定員アップ (段階 ' + r + '/4)', 'にわとり最大80・ひつじ40・うし40まで', r < 4 ? fmt(RANCH[r]) : '', 'ranch', s.coins < RANCH[r]);
