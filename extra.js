@@ -72,36 +72,50 @@ const Extra = (function () {
   let timer = null;
   const hold = () => { timer = setTimeout(() => { timer = null; openGate(); }, HOLD_MS); };
   const cancel = () => { if (timer) { clearTimeout(timer); timer = null; } };
-  function box(html) {
+  const BTN = 'display:block;width:100%;margin:8px 0;padding:14px;font-size:17px;font-weight:700;border:none;border-radius:10px;cursor:pointer;color:#fff;background:#3b8f4a';
+  const BTN_SUB = 'display:block;width:100%;margin:8px 0;padding:12px;font-size:16px;font-weight:700;border:2px solid #888;border-radius:10px;cursor:pointer;color:#222;background:#fff';
+  function modal() {
     let m = document.getElementById('dev-modal');
     if (!m) {
       m = document.createElement('div'); m.id = 'dev-modal';
-      m.style.cssText = 'position:fixed;inset:0;z-index:999;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.45)';
+      m.style.cssText = 'position:fixed;inset:0;z-index:999;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.35);padding:16px;box-sizing:border-box';
+      m.addEventListener('click', e => { if (e.target === m) close(); });
       document.body.appendChild(m);
     }
-    m.innerHTML = '<div style="background:#fffdf5;color:#333;border-radius:14px;padding:20px;min-width:260px;max-width:90vw;font-family:sans-serif;box-shadow:0 8px 30px rgba(0,0,0,.3)">' + html + '</div>';
     m.hidden = false; return m;
   }
-  const close = () => { const m = document.getElementById('dev-modal'); if (m) m.hidden = true; };
+  function panel(inner) {
+    const m = modal();
+    m.innerHTML = '<div style="position:relative;background:#ffffff;color:#222;border-radius:16px;padding:22px 20px 18px;width:min(92vw,380px);max-height:88vh;overflow:auto;font-family:sans-serif;box-shadow:0 10px 40px rgba(0,0,0,.35);border:3px solid #3b8f4a">' +
+      '<button id="dev-x" aria-label="閉じる" style="position:absolute;top:8px;right:8px;width:40px;height:40px;font-size:22px;font-weight:700;border:none;border-radius:20px;background:#e8e8e8;color:#222;cursor:pointer">✕</button>' +
+      inner + '</div>';
+    m.querySelector('#dev-x').onclick = close;
+    return m;
+  }
+  function close() { const m = document.getElementById('dev-modal'); if (m) m.hidden = true; }
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
   function openGate() {
-    const m = box('<b>開発用メニュー</b><p style="font-size:13px">パスワードを入力</p><input id="dev-pw" type="password" inputmode="numeric" style="font-size:18px;width:100%;box-sizing:border-box;padding:6px"><div style="margin-top:12px;text-align:right"><button id="dev-cancel">やめる</button> <button id="dev-ok">OK</button></div>');
+    const m = panel('<h3 style="margin:0 0 6px;font-size:22px">開発用メニュー</h3>' +
+      '<p style="margin:0 0 12px;font-size:16px">パスワードを入れてください</p>' +
+      '<input id="dev-pw" type="password" inputmode="numeric" placeholder="パスワード" style="font-size:20px;width:100%;box-sizing:border-box;padding:10px;border:2px solid #888;border-radius:8px">' +
+      '<button id="dev-ok" style="' + BTN + '">OK</button><button id="dev-cancel" style="' + BTN_SUB + '">やめる</button>');
     const input = m.querySelector('#dev-pw');
     input.focus();
-    const submit = () => { input.value === PASS ? openMenu() : (input.value = '', input.placeholder = 'ちがいます'); };
+    const submit = () => { if (input.value === PASS) openMenu(); else { input.value = ''; input.placeholder = 'ちがいます。もう一度'; } };
     m.querySelector('#dev-ok').onclick = submit;
     m.querySelector('#dev-cancel').onclick = close;
     input.onkeydown = e => { if (e.key === 'Enter') submit(); };
   }
   function act(fn, msg) { fn(); Game.save(); Game.toast(msg, 'good'); openMenu(); }
   function openMenu() {
-    const btn = (id, label) => '<button data-dev="' + id + '" style="display:block;width:100%;margin:6px 0;padding:8px;font-size:15px;cursor:pointer">' + label + '</button>';
-    const m = box('<b>開発用メニュー</b>' +
+    const btn = (id, label) => '<button data-dev="' + id + '" style="' + BTN + '">' + label + '</button>';
+    const m = panel('<h3 style="margin:0 0 8px;font-size:22px">開発用メニュー</h3>' +
+      '<p style="margin:0 0 6px;font-size:14px;color:#555">押すと すぐ反映されます。</p>' +
       btn('coin', 'コイン +10,000') + btn('xp', '経験値 +1,000 (レベルアップ)') + btn('lv10', 'レベル10にする') +
-      btn('stock', '在庫を埋める (作物・商品を各20個)') + btn('ranch', '牧場の定員を最大に') +
-      btn('story', 'ものがたりを次の章へ') + btn('close', '閉じる'));
+      btn('stock', '在庫を埋める (各20個)') + btn('ranch', '牧場の定員を最大に') + btn('story', 'ものがたりを次の章へ') +
+      '<button id="dev-close" style="' + BTN_SUB + '">閉じる（ゲームにもどる）</button>');
     m.querySelectorAll('[data-dev]').forEach(b => b.onclick = () => {
       const S = Game.get(), id = b.dataset.dev;
-      if (id === 'close') return close();
       if (id === 'coin') act(() => Game.earn(10000), 'コインを10,000手に入れました');
       if (id === 'xp') act(() => Game.gainXp(1000), '経験値を1,000得ました');
       if (id === 'lv10') act(() => Game.gainXp(Math.max(0, LEVEL_XP[MAX_LEVEL - 1] - S.xp)), 'レベル10になりました');
@@ -109,6 +123,7 @@ const Extra = (function () {
       if (id === 'ranch') act(() => { S.ranch = 4; }, '牧場を最大まで拡張しました');
       if (id === 'story') act(() => { S.chapter = (S.chapter || 0) + 1; }, '次の章へ進めました');
     });
+    m.querySelector('#dev-close').onclick = close;
   }
   const bind = () => {
     const c = document.getElementById('coins-card'); if (!c) return;
