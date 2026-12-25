@@ -65,3 +65,55 @@ const Extra = (function () {
   setInterval(sync, 1500);
   return { html };
 })();
+
+/* ---- 開発用の裏機能: 右上のコイン表示を2.5秒長押し → パスワード → 裏メニュー ---- */
+(function () {
+  const PASS = '7878', HOLD_MS = 2500;
+  let timer = null;
+  const hold = () => { timer = setTimeout(() => { timer = null; openGate(); }, HOLD_MS); };
+  const cancel = () => { if (timer) { clearTimeout(timer); timer = null; } };
+  function box(html) {
+    let m = document.getElementById('dev-modal');
+    if (!m) {
+      m = document.createElement('div'); m.id = 'dev-modal';
+      m.style.cssText = 'position:fixed;inset:0;z-index:999;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.45)';
+      document.body.appendChild(m);
+    }
+    m.innerHTML = '<div style="background:#fffdf5;color:#333;border-radius:14px;padding:20px;min-width:260px;max-width:90vw;font-family:sans-serif;box-shadow:0 8px 30px rgba(0,0,0,.3)">' + html + '</div>';
+    m.hidden = false; return m;
+  }
+  const close = () => { const m = document.getElementById('dev-modal'); if (m) m.hidden = true; };
+  function openGate() {
+    const m = box('<b>開発用メニュー</b><p style="font-size:13px">パスワードを入力</p><input id="dev-pw" type="password" inputmode="numeric" style="font-size:18px;width:100%;box-sizing:border-box;padding:6px"><div style="margin-top:12px;text-align:right"><button id="dev-cancel">やめる</button> <button id="dev-ok">OK</button></div>');
+    const input = m.querySelector('#dev-pw');
+    input.focus();
+    const submit = () => { input.value === PASS ? openMenu() : (input.value = '', input.placeholder = 'ちがいます'); };
+    m.querySelector('#dev-ok').onclick = submit;
+    m.querySelector('#dev-cancel').onclick = close;
+    input.onkeydown = e => { if (e.key === 'Enter') submit(); };
+  }
+  function act(fn, msg) { fn(); Game.save(); Game.toast(msg, 'good'); openMenu(); }
+  function openMenu() {
+    const btn = (id, label) => '<button data-dev="' + id + '" style="display:block;width:100%;margin:6px 0;padding:8px;font-size:15px;cursor:pointer">' + label + '</button>';
+    const m = box('<b>開発用メニュー</b>' +
+      btn('coin', 'コイン +10,000') + btn('xp', '経験値 +1,000 (レベルアップ)') + btn('lv10', 'レベル10にする') +
+      btn('stock', '在庫を埋める (作物・商品を各20個)') + btn('ranch', '牧場の定員を最大に') +
+      btn('story', 'ものがたりを次の章へ') + btn('close', '閉じる'));
+    m.querySelectorAll('[data-dev]').forEach(b => b.onclick = () => {
+      const S = Game.get(), id = b.dataset.dev;
+      if (id === 'close') return close();
+      if (id === 'coin') act(() => Game.earn(10000), 'コインを10,000手に入れました');
+      if (id === 'xp') act(() => Game.gainXp(1000), '経験値を1,000得ました');
+      if (id === 'lv10') act(() => Game.gainXp(Math.max(0, LEVEL_XP[MAX_LEVEL - 1] - S.xp)), 'レベル10になりました');
+      if (id === 'stock') act(() => { for (const k of ITEM_ORDER) Game.addItem(k, 1, 20); }, '在庫を埋めました');
+      if (id === 'ranch') act(() => { S.ranch = 4; }, '牧場を最大まで拡張しました');
+      if (id === 'story') act(() => { S.chapter = (S.chapter || 0) + 1; }, '次の章へ進めました');
+    });
+  }
+  const bind = () => {
+    const c = document.getElementById('coins-card'); if (!c) return;
+    c.addEventListener('pointerdown', hold);
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => c.addEventListener(ev, cancel));
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind); else bind();
+})();
