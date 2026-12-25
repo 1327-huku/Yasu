@@ -5,7 +5,7 @@
 const DAYS_PER_SEASON = 7;
 const YEAR_DAYS = 28;
 const DAY_SECONDS = 120;          // ×1 のとき 1日 = 実時間120秒
-const GRID = 12;                  // 畑の最大マス数 (12x12)
+const GRID = 16;                  // 畑の最大マス数 (12x12)
 const TILE = 2;                   // 1マスの大きさ(ワールド単位)
 const SEASONS = ['spring', 'summer', 'autumn', 'winter'];
 const SEASON_JP = { spring: '春', summer: '夏', autumn: '秋', winter: '冬' };
@@ -53,6 +53,9 @@ const PRODUCTS = {
   milk: { id: 'milk', name: 'ぎゅうにゅう', price: 64, kind: 'product' },
   wool: { id: 'wool', name: 'ひつじの毛',   price: 96, kind: 'product' }
 };
+const MADE = [['flour','小麦粉','wheat',2,90,'製粉機',400],['pickle','漬物','turnip',3,170,'漬物だる',600],['mayo','マヨネーズ','egg',3,150,'かくはん機',900],['jam','いちごジャム','strawberry',3,200,'ジャム鍋',1200],['cheese','チーズ','milk',2,230,'チーズ工房',2000],['yarn','毛糸','wool',2,340,'糸車',2500]];
+for (const m of MADE) PRODUCTS[m[0]] = { id: m[0], name: m[1], price: m[4], kind: 'product' };
+
 /* ---- 魚 (池で釣る) ---- w: 季節ごとの釣れやすさ / diff: 難しさ 0..1 / size: cm ---- */
 const FISH = {
   moroko:   { id: 'moroko',   name: 'もろこ',     price: 18,  kind: 'fish', w: { spring: 20, summer: 22, autumn: 22, winter: 8 },  diff: 0.10, size: [6, 12],  desc: '群れで泳ぐ小さな魚。' },
@@ -84,7 +87,7 @@ const DEX_ORDER = [...FISH_ORDER, ...FORAGE_ORDER];
 const DEX_REWARDS = [{ n: 4, coins: 120 }, { n: 8, coins: 260 }, { n: 12, coins: 520 }, { n: 18, coins: 1500 }];
 
 const ITEMS = Object.assign({}, CROPS, PRODUCTS, FISH, FORAGE);
-const ITEM_ORDER = [...CROP_ORDER, 'egg', 'milk', 'wool', ...FISH_ORDER, ...FORAGE_ORDER];
+const ITEM_ORDER = [...CROP_ORDER, 'egg', 'milk', 'wool', ...MADE.map(m => m[0]), ...FISH_ORDER, ...FORAGE_ORDER];
 
 /* ---- 設置物 ---- */
 const DECOR = {
@@ -102,7 +105,9 @@ const UPGRADES = {
   land: [
     { cost: 600,  lv: 2, size: 8,  name: '畑をひろげる (8×8)' },
     { cost: 1800, lv: 4, size: 10, name: '畑をひろげる (10×10)' },
-    { cost: 4500, lv: 6, size: 12, name: '畑をひろげる (12×12)' }
+    { cost: 4500, lv: 6, size: 12, name: '畑をひろげる (12×12)' },
+    { cost: 9000, lv: 7, size: 14, name: '空き地を買って開拓 (14×14)' },
+    { cost: 20000, lv: 8, size: 16, name: '大きな空き地を開拓 (16×16)' }
   ],
   range: [
     { cost: 500,  lv: 3, name: 'ひろびろ農具 I (十字5マス)' },

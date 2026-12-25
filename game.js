@@ -48,6 +48,12 @@ const Game = (function () {
 
   function init(state) {
     S = state || newState();
+    // 12×12の旧セーブを16×16の中央へ移す
+    if (S.tiles.length === 144) {
+      const t = Array.from({ length: GRID * GRID }, blankTile);
+      S.tiles.forEach((v, k) => { t[(Math.floor(k / 12) + 2) * GRID + k % 12 + 2] = v; });
+      S.tiles = t; for (const it of S.items) { it.i += 2; it.j += 2; }
+    }
     // 古い/壊れたデータへの保険
     const base = newState();
     for (const k of Object.keys(base)) if (S[k] === undefined) S[k] = base[k];
@@ -67,7 +73,7 @@ const Game = (function () {
   const idx = (i, j) => j * GRID + i;
   const tile = (i, j) => S.tiles[idx(i, j)];
   const inGrid = (i, j) => i >= 0 && j >= 0 && i < GRID && j < GRID;
-  const landSize = () => [6, 8, 10, 12][S.up.land];
+  const landSize = () => [6, 8, 10, 12, 14, 16][S.up.land];
   function unlocked(i, j) {
     const n = landSize(), lo = (GRID - n) / 2;
     return i >= lo && i < lo + n && j >= lo && j < lo + n;
@@ -502,7 +508,7 @@ const Game = (function () {
     if (!u) return { ok: false, msg: 'これ以上は雇えません' };
     if (u.lv > level()) return fail('nolv');
     if (!spend(u.cost)) return fail('nocoin');
-    S.helpers.push({ name: HELPER_NAMES[n % HELPER_NAMES.length], idx: n });
+    S.helpers.push({ name: HELPER_NAMES.find(x => !S.helpers.some(h => h.name === x)), idx: n });
     emit('helper+', S.helpers[n]); emit('stats'); checkAch();
     return { ok: true };
   }
@@ -614,7 +620,9 @@ const Game = (function () {
     const prods = animalsDaily();
     // お手伝いさんの給料
     let wages = 0;
-    if (S.helpers.length) { wages = Math.min(S.coins, HELPER_WAGE * S.helpers.length); if (wages > 0) spend(wages); }
+    const paid = Math.min(S.helpers.length, Math.floor(S.coins / HELPER_WAGE));
+    while (S.helpers.length > paid) { const x = S.helpers.pop(); toast('給料が払えず、' + x.name + 'さんはお休みに入りました(解雇)', 'warn'); }
+    wages = paid * HELPER_WAGE; if (wages) spend(wages);
     if (isFestival()) { S.stats.festivals++; }
     // 注文の補充(空きがあれば)
     while (S.orders.length < 3) S.orders.push(genOrder());

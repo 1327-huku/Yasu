@@ -309,8 +309,8 @@ const UI = {};
       h += '<div class="card' + (lock ? ' dim' : '') + '"><div class="row"><img alt="" src="' + (ICONS[d.prod] || '') + '"><div class="grow"><div class="nm">' + d.name + '<span class="chip">' + n + ' / ' + d.cap + '</span></div><div class="dm">' + d.desc + '</div></div>' +
         '<button class="btn go" data-act="buyanimal" data-id="' + id + '"' + (lock || full || S.coins < d.cost ? ' disabled' : '') + '>' + (lock ? 'Lv' + d.lv : full ? '満員' : d.cost + ' コイン') + '</button></div></div>';
     }
-    if (S.animals.length) h += '<div class="sec">うちの子たち</div>';
-    for (const a of S.animals) h += '<div class="card"><div class="row"><div class="grow"><div class="nm">' + esc(a.name) + '<span class="chip">' + ANIMALS[a.type].name + '</span></div></div><div class="hrow" title="機嫌"><i style="width:' + Math.round(a.happy * 100) + '%"></i></div></div></div>';
+    if (S.animals.length) h += '<div class="sec">うちの子たち</div><button class="btn go" data-x="see">牧場を見に行く</button><div style="font-size:24px">' + S.animals.map(a => ({ chicken: '🐔', sheep: '🐑', cow: '🐄' }[a.type])).join('') + '</div>';
+    for (const a of S.animals) h += '<div class="card"><div class="row"><span style="font-size:28px">' + { chicken: '🐔', sheep: '🐑', cow: '🐄' }[a.type] + '</span><div class="grow"><div class="nm">' + esc(a.name) + '<span class="chip">' + ANIMALS[a.type].name + '</span></div></div><div class="hrow" title="機嫌"><i style="width:' + Math.round(a.happy * 100) + '%"></i></div></div></div>';
     return h;
   }
   function upgradeCard(kind) {
@@ -333,7 +333,7 @@ const UI = {};
     h += '<div class="card"><div class="row"><div class="grow"><div class="nm">収穫したら、その場で売る</div><div class="dm">オフにすると、収穫物は倉庫に入ります(市場で売るとお金になります)</div></div><label class="sw"><input type="checkbox" data-act="sellh"' + (S.sellOnHarvest ? ' checked' : '') + '><i></i></label></div></div>';
     h += '<div class="sec">倉庫</div>' + upgradeCard('storage');
     h += '<div class="sec">飾りと設備</div><div class="card"><div class="row"><div class="grow"><div class="nm">スプリンクラー・かかし・灯籠…</div><div class="dm">「設置」の道具で、畑の空きマスに置けます。飾りはやすらぎ度が上がります。</div></div><button class="btn go" data-act="gobuild">設置へ</button></div></div>';
-    return h;
+    return Extra.html() + h;
   }
 
   /* ------------------------------------------------ 図鑑 */

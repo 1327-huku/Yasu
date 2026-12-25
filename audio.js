@@ -6,7 +6,7 @@ const Sound = {};
 (function () {
   let ctx = null, master, musicG, sfxG, ambG, verb, noiseBuf;
   const vol = { master: 0.8, music: 0.55, sfx: 0.8, amb: 0.7 };
-  let wind, windF, rain, rainF, windG, rainG, lastChord = -1, nextNote = 0, nextBird = 2, cricketOsc, cricketG, pad = [], padG = null, chordIdx = 0, nextChord = 0, muted = false;
+  let wind, windF, rain, rainF, windG, rainG, lastChord = -1, nextNote = 0, nextBird = 2, cricketOsc, cricketG, pad = [], padG = null, chordIdx = 0, nextChord = 0, muted = false, hasBgm = false;
   const NOTE = { C4: 261.63, D4: 293.66, E4: 329.63, G4: 392.0, A4: 440.0, B4: 493.88, C5: 523.25, D5: 587.33, E5: 659.25, G5: 783.99, A5: 880.0, F4: 349.23, F5: 698.46 };
   const CHORDS = [[130.81, 164.81, 196.0], [110.0, 164.81, 220.0], [87.31, 130.81, 174.61], [98.0, 146.83, 196.0]];
   const SCALES = [['C4', 'D4', 'E4', 'G4', 'A4', 'C5', 'D5', 'E5', 'G5'], ['A4', 'C5', 'E4', 'G4', 'D5', 'E5', 'C4'], ['F4', 'A4', 'C5', 'E4', 'G4', 'D5', 'F5'], ['G4', 'B4', 'D5', 'E4', 'A4', 'G5', 'D4']];
@@ -35,6 +35,10 @@ const Sound = {};
     const slow = ctx.createOscillator(); slow.frequency.value = 0.35; const sg = ctx.createGain(); sg.gain.value = 0.5; slow.connect(sg); sg.connect(cricketG.gain);
     cricketOsc.start(); am.start(); slow.start();
     padG = ctx.createGain(); padG.gain.value = 0.35; padG.connect(musicG); padG.connect(verb);
+    const bgm = new Audio('うどんスープ.mp3'); bgm.loop = true;
+    const bg = ctx.createGain(); bg.gain.value = 1.4; ctx.createMediaElementSource(bgm).connect(bg); bg.connect(musicG);
+    bgm.addEventListener('playing', () => { padG.disconnect(); hasBgm = true; });
+    bgm.play().catch(() => {});
     nextNote = ctx.currentTime + 1.5; nextChord = ctx.currentTime + 0.1;
     if (muted) master.gain.value = 0;
   };
@@ -113,12 +117,13 @@ const Sound = {};
     windG.gain.value += (wv - windG.gain.value) * k; windF.frequency.value = 350 + env.wind * 260 + Math.sin(t * 0.25) * 90;
     rainG.gain.value += (env.rain * 0.16 - rainG.gain.value) * k;
     cricketG.gain.value += ((env.night > 0.6 && env.season !== 3 && env.rain < 0.3 ? 0.012 * (env.season === 1 ? 1.2 : 0.8) : 0) - cricketG.gain.value) * k;
-    // 小鳥
+    // 小鳥 (低め・小さめ・3種類の鳴き方)
     if (t > nextBird) {
-      nextBird = t + 1.5 + Math.random() * 5;
-      if (env.day > 0.6 && env.rain < 0.3 && env.season !== 3 && Math.random() < 0.8) {
-        const f = 2200 + Math.random() * 1600, n = 2 + Math.floor(Math.random() * 3);
-        for (let i = 0; i < n; i++) tone(f * (1 + Math.random() * 0.25), t + i * 0.11, 0.1, 'sine', 0.018 * (1 - env.cloud * 0.5), { f1: f * (1.1 + Math.random() * 0.3), dest: ambG, rev: true });
+      nextBird = t + 6 + Math.random() * 10;
+      if (env.day > 0.6 && env.rain < 0.3 && env.season !== 3) {
+        const kind = Math.floor(Math.random() * 3), f = 1300 + Math.random() * 600, v = 0.008 * (1 - env.cloud * 0.5);
+        const song = [[[0, 1, .18, 1.25], [.25, 1.2, .22, .85]], [[0, 1.1, .09, 1.1], [.13, 1.15, .09, 1.05], [.26, 1.2, .12, .9]], [[0, .8, .5, 1.06], [.75, 1.3, .14, .8], [.92, 1.2, .2, .85]]][kind];
+        for (const [d, m, len, bend] of song) tone(f * m, t + d, len, 'sine', v, { f1: f * m * bend, attack: 0.04, lp: 2600, dest: ambG, rev: true });
       }
     }
     // コード進行 (パッド)
@@ -133,6 +138,7 @@ const Sound = {};
       }
     }
     // メロディ
+    if (hasBgm) return;
     if (t > nextNote) {
       const sparse = env.season === 3 ? 1.6 : env.night > 0.5 ? 1.3 : 1;
       nextNote = t + (0.7 + Math.random() * 1.6) * sparse;
