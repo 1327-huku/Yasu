@@ -1,0 +1,147 @@
+'use strict';
+/* ============================================================
+   サウンド: 外部ファイルなし。Web Audio でやさしい音楽・環境音・効果音を生成
+   ============================================================ */
+const Sound = {};
+(function () {
+  let ctx = null, master, musicG, sfxG, ambG, verb, noiseBuf;
+  const vol = { master: 0.8, music: 0.55, sfx: 0.8, amb: 0.7 };
+  let wind, windF, rain, rainF, windG, rainG, lastChord = -1, nextNote = 0, nextBird = 2, cricketOsc, cricketG, pad = [], padG = null, chordIdx = 0, nextChord = 0, muted = false;
+  const NOTE = { C4: 261.63, D4: 293.66, E4: 329.63, G4: 392.0, A4: 440.0, B4: 493.88, C5: 523.25, D5: 587.33, E5: 659.25, G5: 783.99, A5: 880.0, F4: 349.23, F5: 698.46 };
+  const CHORDS = [[130.81, 164.81, 196.0], [110.0, 164.81, 220.0], [87.31, 130.81, 174.61], [98.0, 146.83, 196.0]];
+  const SCALES = [['C4', 'D4', 'E4', 'G4', 'A4', 'C5', 'D5', 'E5', 'G5'], ['A4', 'C5', 'E4', 'G4', 'D5', 'E5', 'C4'], ['F4', 'A4', 'C5', 'E4', 'G4', 'D5', 'F5'], ['G4', 'B4', 'D5', 'E4', 'A4', 'G5', 'D4']];
+
+  Sound.start = function () {
+    if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
+    try { ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return; }
+    master = ctx.createGain(); master.gain.value = vol.master; master.connect(ctx.destination);
+    musicG = ctx.createGain(); musicG.gain.value = vol.music * 0.5; musicG.connect(master);
+    sfxG = ctx.createGain(); sfxG.gain.value = vol.sfx * 0.7; sfxG.connect(master);
+    ambG = ctx.createGain(); ambG.gain.value = vol.amb; ambG.connect(master);
+    // リバーブ用インパルス
+    const len = ctx.sampleRate * 2.8, ir = ctx.createBuffer(2, len, ctx.sampleRate);
+    for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.6); }
+    verb = ctx.createConvolver(); verb.buffer = ir; const vg = ctx.createGain(); vg.gain.value = 0.55; verb.connect(vg); vg.connect(master);
+    // ノイズ
+    noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate);
+    const nd = noiseBuf.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+    const mkNoise = (type, f, q) => { const s = ctx.createBufferSource(); s.buffer = noiseBuf; s.loop = true; const fl = ctx.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q || 0.7; const g = ctx.createGain(); g.gain.value = 0; s.connect(fl); fl.connect(g); g.connect(ambG); s.start(); return { s, fl, g }; };
+    const w = mkNoise('bandpass', 500, 0.6); wind = w.s; windF = w.fl; windG = w.g;
+    const r = mkNoise('highpass', 1400, 0.4); rain = r.s; rainF = r.fl; rainG = r.g;
+    // 夜の虫
+    cricketOsc = ctx.createOscillator(); cricketOsc.type = 'sine'; cricketOsc.frequency.value = 4300;
+    const am = ctx.createOscillator(); am.frequency.value = 22; const amg = ctx.createGain(); amg.gain.value = 0.5; am.connect(amg);
+    cricketG = ctx.createGain(); cricketG.gain.value = 0; const base = ctx.createGain(); base.gain.value = 0.5; amg.connect(base.gain); cricketOsc.connect(base); base.connect(cricketG); cricketG.connect(ambG);
+    const slow = ctx.createOscillator(); slow.frequency.value = 0.35; const sg = ctx.createGain(); sg.gain.value = 0.5; slow.connect(sg); sg.connect(cricketG.gain);
+    cricketOsc.start(); am.start(); slow.start();
+    padG = ctx.createGain(); padG.gain.value = 0.35; padG.connect(musicG); padG.connect(verb);
+    nextNote = ctx.currentTime + 1.5; nextChord = ctx.currentTime + 0.1;
+    if (muted) master.gain.value = 0;
+  };
+  Sound.setVol = function (k, v) {
+    vol[k] = v; if (!ctx) return;
+    if (k === 'master') master.gain.value = muted ? 0 : v;
+    if (k === 'music') musicG.gain.value = v * 0.5;
+    if (k === 'sfx') sfxG.gain.value = v * 0.7;
+    if (k === 'amb') ambG.gain.value = v;
+  };
+  Sound.getVol = () => Object.assign({}, vol);
+  Sound.mute = function (m) { muted = m; if (ctx) master.gain.value = m ? 0 : vol.master; };
+  Sound.isMuted = () => muted;
+
+  function tone(f, t0, dur, type, v, opt) {
+    opt = opt || {};
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = type || 'sine'; o.frequency.setValueAtTime(f, t0);
+    if (opt.f1) o.frequency.exponentialRampToValueAtTime(opt.f1, t0 + dur);
+    const a = opt.attack || 0.006;
+    g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(v, t0 + a); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(g);
+    let dest = opt.dest || sfxG;
+    if (opt.lp) { const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = opt.lp; g.connect(lp); lp.connect(dest); if (opt.rev) lp.connect(verb); }
+    else { g.connect(dest); if (opt.rev) g.connect(verb); }
+    o.start(t0); o.stop(t0 + dur + 0.05);
+  }
+  function noise(t0, dur, type, f0, f1, v, dest) {
+    const s = ctx.createBufferSource(); s.buffer = noiseBuf;
+    const fl = ctx.createBiquadFilter(); fl.type = type; fl.frequency.setValueAtTime(f0, t0); if (f1) fl.frequency.exponentialRampToValueAtTime(f1, t0 + dur); fl.Q.value = 1.1;
+    const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(v, t0 + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    s.connect(fl); fl.connect(g); g.connect(dest || sfxG); s.start(t0, Math.random() * 2); s.stop(t0 + dur + 0.05);
+  }
+
+  Sound.sfx = function (name) {
+    if (!ctx || muted) return; const t = ctx.currentTime;
+    switch (name) {
+      case 'ui': tone(880, t, 0.09, 'sine', 0.18); tone(1320, t + 0.03, 0.08, 'sine', 0.1); break;
+      case 'tab': tone(660, t, 0.07, 'triangle', 0.14); break;
+      case 'till': tone(110, t, 0.18, 'sine', 0.5, { f1: 55 }); noise(t, 0.18, 'lowpass', 900, 300, 0.35); break;
+      case 'plant': tone(300, t, 0.14, 'sine', 0.3, { f1: 640 }); noise(t, 0.1, 'bandpass', 1200, 600, 0.12); break;
+      case 'water': noise(t, 0.55, 'bandpass', 900, 2800, 0.2); tone(1400, t + 0.1, 0.25, 'sine', 0.03, { f1: 900 }); break;
+      case 'harvest': tone(NOTE.E5, t, 0.5, 'triangle', 0.22, { rev: true }); tone(NOTE.A5, t + 0.07, 0.6, 'triangle', 0.2, { rev: true }); noise(t, 0.12, 'highpass', 3000, 0, 0.08); break;
+      case 'harvestQ': tone(NOTE.G5, t, 0.5, 'triangle', 0.2, { rev: true }); tone(NOTE.C5 * 2, t + 0.08, 0.7, 'triangle', 0.2, { rev: true }); tone(NOTE.E5 * 2, t + 0.16, 0.8, 'sine', 0.14, { rev: true }); break;
+      case 'coin': tone(1568, t, 0.28, 'sine', 0.2, { rev: true }); tone(2093, t + 0.07, 0.5, 'sine', 0.18, { rev: true }); break;
+      case 'sell': for (let i = 0; i < 3; i++) { tone(1568 * (1 + i * 0.12), t + i * 0.06, 0.3, 'sine', 0.15, { rev: true }); } break;
+      case 'place': tone(220, t, 0.12, 'triangle', 0.35, { f1: 150 }); tone(NOTE.G4, t + 0.05, 0.4, 'sine', 0.12, { rev: true }); break;
+      case 'clear': noise(t, 0.2, 'lowpass', 700, 250, 0.25); break;
+      case 'pet': tone(520, t, 0.16, 'sine', 0.2, { f1: 780 }); tone(660, t + 0.1, 0.2, 'sine', 0.12, { f1: 900 }); break;
+      case 'cluck': tone(700, t, 0.06, 'square', 0.04, { f1: 500, lp: 1800 }); tone(620, t + 0.1, 0.06, 'square', 0.035, { f1: 450, lp: 1800 }); break;
+      case 'moo': tone(140, t, 0.8, 'sawtooth', 0.07, { f1: 110, lp: 600, attack: 0.15 }); break;
+      case 'baa': tone(330, t, 0.5, 'sawtooth', 0.05, { f1: 270, lp: 1100, attack: 0.05 }); break;
+      case 'error': tone(180, t, 0.18, 'triangle', 0.22, { f1: 140 }); break;
+      case 'newday': [NOTE.C5, NOTE.E5, NOTE.G5, NOTE.C5 * 2].forEach((f, i) => tone(f, t + i * 0.18, 1.2, 'sine', 0.15, { rev: true })); break;
+      case 'level': [NOTE.C5, NOTE.E5, NOTE.G5, NOTE.C5 * 2, NOTE.E5 * 2].forEach((f, i) => tone(f, t + i * 0.1, 0.9, 'triangle', 0.18, { rev: true })); break;
+      case 'ach': tone(NOTE.G5, t, 0.9, 'sine', 0.18, { rev: true }); tone(NOTE.D5 * 2, t + 0.12, 1.1, 'sine', 0.16, { rev: true }); break;
+      case 'boom': noise(t, 0.9, 'lowpass', 500, 90, 0.5); tone(70, t, 0.6, 'sine', 0.5, { f1: 35 }); noise(t + 0.15, 1.4, 'highpass', 4000, 0, 0.06); break;
+      case 'photo': noise(t, 0.08, 'highpass', 2000, 0, 0.2); tone(1200, t, 0.05, 'square', 0.05); break;
+      case 'order': [NOTE.E5, NOTE.G5, NOTE.E5 * 2].forEach((f, i) => tone(f, t + i * 0.09, 0.6, 'triangle', 0.17, { rev: true })); break;
+      case 'cast': noise(t, 0.35, 'bandpass', 600, 2400, 0.14); break;
+      case 'splash': noise(t, 0.4, 'bandpass', 1400, 500, 0.22); tone(520, t, 0.18, 'sine', 0.1, { f1: 220 }); break;
+      case 'nibble': tone(440, t, 0.06, 'sine', 0.1, { f1: 380 }); break;
+      case 'bite': noise(t, 0.25, 'bandpass', 1800, 700, 0.2); tone(NOTE.A5, t, 0.2, 'triangle', 0.22, { f1: NOTE.E5 }); tone(NOTE.E5 * 2, t + 0.1, 0.3, 'triangle', 0.18); break;
+      case 'reel': tone(900, t, 0.03, 'square', 0.03, { lp: 2000 }); break;
+      case 'catch': [NOTE.C5, NOTE.G5, NOTE.C5 * 2].forEach((f, i) => tone(f, t + i * 0.1, 0.7, 'triangle', 0.18, { rev: true })); noise(t, 0.3, 'bandpass', 1500, 600, 0.12); break;
+      case 'forage': tone(NOTE.E5, t, 0.2, 'sine', 0.2, { f1: NOTE.A5 }); tone(NOTE.B4 * 2, t + 0.08, 0.5, 'triangle', 0.14, { rev: true }); break;
+      case 'dexnew': [NOTE.E5, NOTE.G5, NOTE.B4 * 2, NOTE.E5 * 2].forEach((f, i) => tone(f, t + i * 0.09, 0.8, 'sine', 0.16, { rev: true })); break;
+    }
+  };
+
+  /* 環境音と音楽の更新 (毎フレーム呼ぶ) */
+  Sound.update = function (dt, env) {
+    if (!ctx || ctx.state !== 'running') return;
+    const t = ctx.currentTime, k = Math.min(1, dt * 1.5);
+    const wv = 0.025 + 0.06 * env.wind + 0.03 * env.cloud;
+    windG.gain.value += (wv - windG.gain.value) * k; windF.frequency.value = 350 + env.wind * 260 + Math.sin(t * 0.25) * 90;
+    rainG.gain.value += (env.rain * 0.16 - rainG.gain.value) * k;
+    cricketG.gain.value += ((env.night > 0.6 && env.season !== 3 && env.rain < 0.3 ? 0.012 * (env.season === 1 ? 1.2 : 0.8) : 0) - cricketG.gain.value) * k;
+    // 小鳥
+    if (t > nextBird) {
+      nextBird = t + 1.5 + Math.random() * 5;
+      if (env.day > 0.6 && env.rain < 0.3 && env.season !== 3 && Math.random() < 0.8) {
+        const f = 2200 + Math.random() * 1600, n = 2 + Math.floor(Math.random() * 3);
+        for (let i = 0; i < n; i++) tone(f * (1 + Math.random() * 0.25), t + i * 0.11, 0.1, 'sine', 0.018 * (1 - env.cloud * 0.5), { f1: f * (1.1 + Math.random() * 0.3), dest: ambG, rev: true });
+      }
+    }
+    // コード進行 (パッド)
+    if (t > nextChord) {
+      nextChord = t + 9.5; chordIdx = (chordIdx + 1) % 4;
+      const old = pad; pad = [];
+      for (const o of old) { o.g.gain.cancelScheduledValues(t); o.g.gain.setValueAtTime(o.g.gain.value, t); o.g.gain.linearRampToValueAtTime(0.0001, t + 3.5); o.o.stop(t + 3.6); }
+      const day = 0.55 + 0.45 * env.day;
+      for (const f of CHORDS[chordIdx]) for (const m of [1, 2]) {
+        const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'sine'; o.frequency.value = f * m * (1 + (Math.random() - 0.5) * 0.004);
+        g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime((m === 1 ? 0.11 : 0.04) * day, t + 3.5); o.connect(g); g.connect(padG); o.start(t); pad.push({ o, g });
+      }
+    }
+    // メロディ
+    if (t > nextNote) {
+      const sparse = env.season === 3 ? 1.6 : env.night > 0.5 ? 1.3 : 1;
+      nextNote = t + (0.7 + Math.random() * 1.6) * sparse;
+      if (Math.random() < 0.82) {
+        const sc = SCALES[chordIdx], n = NOTE[sc[Math.floor(Math.random() * sc.length)]];
+        const v = (0.16 + Math.random() * 0.1) * (0.6 + 0.4 * env.day);
+        tone(n, t, 2.2, 'triangle', v, { dest: musicG, rev: true, lp: 2400, attack: 0.012 });
+        if (Math.random() < 0.25) tone(n * 2, t + 0.01, 1.6, 'sine', v * 0.25, { dest: musicG, rev: true });
+      }
+    }
+  };
+})();
