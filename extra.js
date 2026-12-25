@@ -20,7 +20,7 @@ const Gfx = (function () {
     const x = c.getContext('2d');
     x.fillStyle = '#fff4d6'; x.fillRect(0, 0, 256, 80); x.strokeStyle = '#7a4b2a'; x.lineWidth = 10; x.strokeRect(5, 5, 246, 70);
     x.fillStyle = '#4a2f1b'; x.font = 'bold 34px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(text, 128, 42);
-    add(g, new THREE.PlaneGeometry(1.9, 0.6), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), side: THREE.DoubleSide }), 0, 0.62, 2.75);
+    add(g, new THREE.PlaneGeometry(1.1, 0.34), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), side: THREE.DoubleSide }), 2.2, 1.0, 2.47);
   }
   /* ---- 建物: 木目・石積み・漆喰・瓦を描いた本格的な造り ---- */
   const texCache = {};
@@ -32,8 +32,8 @@ const Gfx = (function () {
     const shade = (px, py, w, h, a) => { x.fillStyle = a > 0 ? 'rgba(255,245,220,' + a + ')' : 'rgba(30,18,8,' + -a + ')'; x.fillRect(px, py, w, h); };
     x.fillStyle = color; x.fillRect(0, 0, 256, 256);
     if (kind === 'plank') for (let i = 0; i < 8; i++) { shade(i * 32, 0, 32, 256, (Math.random() - 0.5) * 0.24); shade(i * 32, 0, 3, 256, -0.45); for (let k = 0; k < 14; k++) shade(i * 32 + 4 + Math.random() * 24, Math.random() * 256, 1.5, 20 + Math.random() * 60, -0.14); }
-    if (kind === 'stone' || kind === 'tile') {
-      const h = kind === 'stone' ? 51.2 : 64, w = kind === 'stone' ? 64 : 36.6;
+    if (kind === 'stone' || kind === 'tile' || kind === 'brick') {
+      const h = kind === 'stone' ? 51.2 : kind === 'brick' ? 21.34 : 64, w = kind === 'stone' ? 64 : kind === 'brick' ? 51.2 : 36.6;
       for (let r = 0; r * h < 256; r++) for (let k = -1; k * w < 256; k++) {
         const px = k * w + (r % 2) * w / 2, py = r * h;
         shade(px + 2, py + 2, w - 4, h - 4, (Math.random() - 0.5) * 0.36);
@@ -100,83 +100,76 @@ const Gfx = (function () {
     }
     return g;
   }
-  function upgrade() {
-    const B = World.buildings;
-    const swap = (old, neu) => { old.children.forEach(c => { c.visible = false; }); old.add(neu); };
-    const h = house(7, 5.6, 3.1, 'plaster', '#f0dfbb', '#b4503a');
-    const c = B.house.userData.chimney;
-    box(h, tm('stone', '#a4644c', 1, 2), c.x, c.y - 1.3, c.z, 0.75, 2.4, 0.75); box(h, '#5b554e', c.x, c.y - 0.05, c.z, 0.95, 0.18, 0.95);
-    box(h, tm('plank', '#9a6c43', 3, 1), 0, 0.2, 3.5, 4.4, 0.18, 1.4);
-    for (const x of [-2, 2]) cyl(h, '#f3ead6', x, 1.45, 4.05, 0.09, 2.4);
-    box(h, tm('tile', '#8f3f30', 3, 1), 0, 2.75, 3.55, 4.8, 0.12, 1.6).rotation.x = 0.25;
-    swap(B.house, h);
-    swap(B.barn, house(8, 7, 3.4, 'plank', '#a63a2e', '#4d5666', true));
-    swap(B.coop, house(2.7, 2.3, 1.7, 'plank', '#c8875a', '#7a5a44'));
+  /* ---- 加工場: 実在の工房を手本にした造り ---- */
+  const C = (g, c, x, y, z, rt, h, rb, o) => add(g, new THREE.CylinderGeometry(rt, rb === undefined ? rt : rb, h, 24), mat(c, Object.assign({ flatShading: false }, o)), x, y, z);
+  const metal = { metalness: 0.65, roughness: 0.3 };
+  const wood = (g, x, y, z, w, h, d, c) => box(g, tm('plank', c || '#8a623f', 1, 1), x, y, z, w, h, d);
+  function barrel(g, x, y, z, r) {
+    C(g, '#8b5e38', x, y + r * 0.55, z, r, r * 1.1, r * 0.86); C(g, '#8b5e38', x, y + r * 1.65, z, r * 0.86, r * 1.1, r);
+    for (const [k, q] of [[0.15, 0.9], [0.7, 0.99], [1.5, 0.99], [2.05, 0.9]]) ring(g, mat('#3b3835', metal), x, y + r * k, z, r * q, r * 0.045, 1);
   }
-  /* ---- 大型設備: 6つそれぞれ違うシルエット ---- */
-  const glossy = c => mat(c, { roughness: 0.35, flatShading: false });
-  const sph = (g, c, x, y, z, r, sy) => { const m = add(g, new THREE.SphereGeometry(r, 24, 18), glossy(c), x, y, z); m.scale.y = sy || 1; return m; };
-  const tube = (g, c, x, y, z, rt, h, rb) => add(g, new THREE.CylinderGeometry(rt, rb === undefined ? rt : rb, h, 24), glossy(c), x, y, z);
-  const cone = (g, c, x, y, z, r, h) => add(g, new THREE.ConeGeometry(r, h, 20), glossy(c), x, y, z);
-  const hoop = (g, c, y, r, t) => ring(g, glossy(c), 0, y, 0, r, t || 0.09, 1);
-  const door = (g, z, y) => { box(g, '#fff2cf', 0, y || 0.95, z, 1.0, 1.35, 0.1); box(g, '#8a4b24', 0, (y || 0.95) - 0.05, z + 0.07, 0.8, 1.2, 0.08); ball(g, '#ffd54a', 0.24, y || 0.95, z + 0.14, 0.07); };
-  const turnip = (g, x, y, z, r) => { sph(g, '#fff6f2', x, y, z, r, 0.9); sph(g, '#c44f9b', x, y + r * 0.35, z, r * 0.86, 0.65); for (const a of [-0.5, 0, 0.5]) sph(g, '#4fae3c', x + a * r, y + r * 1.25, z, r * 0.24, 2.2).rotation.z = -a; };
-  const berry = (g, x, y, z, r) => { const m = cone(g, '#e8263f', x, y, z, r, r * 1.6); m.rotation.x = Math.PI; sph(g, '#e8263f', x, y + r * 0.7, z, r, 0.6); for (let i = 0; i < 6; i++) sph(g, '#3fa03a', x + Math.cos(i) * r * 0.5, y + r * 1.25, z + Math.sin(i) * r * 0.5, r * 0.28, 0.35); for (let i = 0; i < 9; i++) ball(g, '#ffe27a', x + Math.sin(i * 0.9) * r * 0.75, y + (i % 3) * r * 0.3, z + Math.abs(Math.cos(i * 0.9)) * r * 0.75, r * 0.07); };
+  function sack(g, x, z) { const m = ball(g, '#cdb992', x, 0.52, z, 0.3, { flatShading: false }); m.scale.y = 1.35; C(g, '#bda67c', x, 0.97, z, 0.12, 0.16, 0.07); ring(g, '#6e553a', x, 0.9, z, 0.09, 0.025, 1); }
+  function chimney(g, x, z, top) { box(g, tm('brick', '#9a5643', 1, 2), x, top - 1, z, 0.5, 2, 0.5); box(g, '#5d5a55', x, top + 0.05, z, 0.64, 0.12, 0.64); }
+  function can(g, x, z) { C(g, '#c8ccd0', x, 0.58, z, 0.22, 0.6, 0.23, metal); C(g, '#c8ccd0', x, 0.96, z, 0.12, 0.18, 0.22, metal); C(g, '#aeb3b8', x, 1.09, z, 0.15, 0.08, undefined, metal); }
+  const SPEC = [ // 幅, 奥行き, 高さ, 壁, 壁色, 屋根色
+    [3.4, 3, 3.6, 'stone', '#a8a093', '#6b4a3a'], [4.2, 3, 2.7, 'plaster', '#e8e4da', '#3d4248'], [4.2, 2.8, 2.6, 'brick', '#9d5a45', '#4b5258'],
+    [4, 2.8, 2.5, 'plaster', '#e6d7b8', '#8e4a38'], [4.2, 3, 2.6, 'stone', '#b4ab98', '#5c4636'], [4.2, 2.8, 2.5, 'plank', '#8c6a4c', '#54483f']
+  ];
   const DESIGN = [
-    g => { /* 製粉機: 風車の塔 */
-      tube(g, '#f3e6c4', 0, 1.9, -0.4, 1.0, 3.4, 1.5); cone(g, '#d8452f', 0, 4.3, -0.4, 1.35, 1.5); hoop(g, '#8a5a36', 0.5, 0); door(g, 1.02);
-      const w = new THREE.Group(); w.position.set(0, 3.2, 0.95); g.add(w);
-      for (let i = 0; i < 4; i++) { const a = new THREE.Group(); a.rotation.z = i * Math.PI / 2; w.add(a); box(a, '#8a5a36', 0, 1.1, 0, 0.12, 2.2, 0.1); box(a, ['#ffffff', '#ffcf3f'][i % 2], 0.32, 1.35, 0, 0.52, 1.6, 0.05); }
-      sph(w, '#d8452f', 0, 0, 0.1, 0.24); spin.push({ o: w, axis: 'z', speed: 0.9 });
-      for (const [x, z] of [[1.5, 0.9], [2.0, 0.4], [1.75, 0.65]]) { sph(g, '#efe0bd', x, 0.6, z, 0.36, 1.25); hoop(g, '#b0793c', 0, 0); ring(g, '#b0793c', x, 0.98, z, 0.14, 0.04, 1); }
-      for (let i = 0; i < 9; i++) cone(g, '#f2bd3a', -1.9 + (i % 3) * 0.22, 0.8, 0.5 + Math.floor(i / 3) * 0.22, 0.12, 1.1).rotation.x = Math.PI;
+    g => { /* 製粉所: 水車と水路と石臼 */
+      wheel(g, '#6e4c30', 2.15, 1.55, -0.4, 1.35, 0.7); wheel(g, '#6e4c30', 2.15, 1.55, -0.05, 1.35, 0.7);
+      const w = new THREE.Group(); w.position.set(2.15, 1.55, -0.22); g.add(w);
+      for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2; wood(w, Math.cos(a) * 1.35, Math.sin(a) * 1.35, 0, 0.3, 0.07, 0.5).rotation.z = a; }
+      spin.push({ o: w, axis: 'z', speed: 0.7 });
+      box(g, '#5f8f9c', 2.15, 0.22, -0.2, 2.9, 0.06, 0.9); wood(g, 2.2, 3.05, -0.22, 2.4, 0.12, 0.45);
+      C(g, '#8f8b83', -1.8, 0.45, 1.3, 0.55, 0.3); C(g, '#a5a198', -1.8, 0.72, 1.3, 0.5, 0.24); C(g, '#4a3626', -1.8, 0.95, 1.3, 0.07, 0.35);
+      sack(g, -0.95, 1.15); sack(g, -1.15, 1.7); sack(g, 1.1, 1.3);
     },
-    g => { /* 漬物: 巨大な樽の工房 */
-      tube(g, '#c9853f', 0, 0.95, -0.3, 1.75, 1.3, 1.45); tube(g, '#c9853f', 0, 2.25, -0.3, 1.45, 1.3, 1.75);
-      for (const [y, r] of [[0.45, 1.5], [1.6, 1.78], [2.8, 1.5]]) ring(g, glossy('#3d6fb5'), 0, y, -0.3, r, 0.1, 1);
-      tube(g, '#8fd05a', 0, 3.02, -0.3, 1.5, 0.2); turnip(g, 0, 3.9, -0.3, 0.85); door(g, 1.45);
-      for (const x of [-2, 2]) { box(g, '#a9713a', x, 0.55, 0.9, 0.9, 0.55, 0.8); turnip(g, x - 0.2, 1.0, 0.9, 0.26); turnip(g, x + 0.22, 0.98, 1.05, 0.24); }
+    g => { /* 漬物蔵: なまこ壁・樽と重石・干し大根 */
+      box(g, '#35383c', 0, 0.72, -0.8, 4.26, 0.86, 3.06);
+      for (let i = -9; i <= 9; i++) for (const y of [0.55, 0.9]) { const l = box(g, '#d9d7d0', i * 0.22, y, 0.74, 0.04, 0.36, 0.03); l.rotation.z = (i % 2 ? 1 : -1) * 0.78; }
+      for (const [x, z] of [[-1.6, 1.45], [-0.75, 1.75], [1.65, 1.5]]) { barrel(g, x, 0.2, z, 0.38); const s = ball(g, '#85827b', x, 1.12, z, 0.24); s.scale.y = 0.6; }
+      for (const x of [0.25, 1.15]) wood(g, x, 1.0, 2.1, 0.07, 1.6, 0.07);
+      wood(g, 0.7, 1.75, 2.1, 1.1, 0.07, 0.07);
+      for (let i = 0; i < 6; i++) { const d = add(g, new THREE.ConeGeometry(0.07, 0.6, 10), mat('#efeadc'), 0.3 + i * 0.16, 1.37, 2.1); d.rotation.x = Math.PI; C(g, '#5f7f3a', 0.3 + i * 0.16, 1.7, 2.1, 0.02, 0.1); }
     },
-    g => { /* マヨ: 大きなたまごの家 */
-      sph(g, '#fffaf0', 0, 1.9, -0.4, 1.6, 1.3); tube(g, '#ffc928', 0, 0.55, -0.4, 1.55, 0.6, 1.7); hoop(g, '#ff8a3d', 0, 0); ring(g, glossy('#ff8a3d'), 0, 2.1, -0.4, 1.62, 0.1, 1); door(g, 1.3);
-      for (const x of [-0.7, 0.7]) { sph(g, '#7fd0f5', x, 2.65, 1.0, 0.27); ring(g, glossy('#ffc928'), x, 2.65, 1.22, 0.3, 0.06); }
-      tube(g, '#ffe680', 2.05, 1.15, 0.4, 0.42, 1.5, 0.55); tube(g, '#e8333f', 2.05, 2.05, 0.4, 0.16, 0.35, 0.3); box(g, '#e8333f', 2.05, 1.15, 0.92, 0.55, 0.45, 0.05);
-      for (const [x, z] of [[-1.9, 1.0], [-2.25, 0.3]]) { sph(g, '#ffd83a', x, 0.55, z, 0.3); sph(g, '#ffd83a', x, 0.95, z + 0.08, 0.2); cone(g, '#ff8a1e', x, 0.93, z + 0.3, 0.07, 0.18).rotation.x = Math.PI / 2; }
+    g => { /* マヨネーズ工場: ステンレスの釜と配管・卵の箱 */
+      chimney(g, -1.5, -1.3, 4.4);
+      C(g, '#cfd4d8', 2.55, 1.35, -0.5, 0.58, 1.9, undefined, metal); C(g, '#cfd4d8', 2.55, 2.45, -0.5, 0.12, 0.3, 0.58, metal);
+      for (const y of [0.7, 1.35, 2.0]) ring(g, mat('#8d949b', metal), 2.55, y, -0.5, 0.59, 0.03, 1);
+      for (const [x, y] of [[2.55, 2.85], [2.1, 3.05]]) C(g, '#9aa1a8', x, y, -0.5, 0.07, x > 2.3 ? 0.5 : 0.9, undefined, metal).rotation.z = x > 2.3 ? 0 : Math.PI / 2;
+      for (const [x, y, z] of [[-1.6, 0.4, 1.4], [-0.95, 0.4, 1.5], [-1.3, 0.72, 1.45]]) { wood(g, x, y, z, 0.6, 0.28, 0.5, '#b08a5c'); for (let i = 0; i < 6; i++) ball(g, '#f3e4cc', x - 0.18 + (i % 3) * 0.18, y + 0.17, z - 0.1 + Math.floor(i / 3) * 0.2, 0.075, { flatShading: false }).scale.y = 1.25; }
+      wood(g, 1.3, 0.75, 1.4, 1.3, 0.1, 0.6); for (let i = 0; i < 5; i++) { C(g, '#f0dc8c', 0.82 + i * 0.24, 0.98, 1.4, 0.09, 0.34); C(g, '#b8332c', 0.82 + i * 0.24, 1.19, 1.4, 0.06, 0.09); }
+      for (const x of [0.75, 1.85]) wood(g, x, 0.45, 1.4, 0.08, 0.5, 0.5);
     },
-    g => { /* ジャム: 巨大ジャム瓶といちご */
-      add(g, new THREE.CylinderGeometry(1.55, 1.55, 2.5, 28), mat('#e0314f', { roughness: 0.15, metalness: 0.2, flatShading: false }), 0, 1.55, -0.4);
-      tube(g, '#fff3d0', 0, 1.75, -0.4, 1.58, 0.9); tube(g, '#ff5d73', 0, 2.95, -0.4, 1.68, 0.4); for (let i = 0; i < 14; i++) sph(g, i % 2 ? '#ffffff' : '#ff5d73', Math.cos(i * 0.449) * 1.65, 2.75, -0.4 + Math.sin(i * 0.449) * 1.65, 0.24, 0.8);
-      berry(g, 0, 3.75, -0.4, 0.75); door(g, 1.2);
-      tube(g, '#d9822f', 2.15, 0.9, 0.6, 0.65, 0.75, 0.5); tube(g, '#c2183a', 2.15, 1.29, 0.6, 0.6, 0.04);
-      flames.push(sph(g, '#ff9a1e', 2.15, 0.45, 1.05, 0.22));
-      for (let i = 0; i < 5; i++) bubbles.push({ o: sph(g, '#ff6b81', 2.15 + Math.sin(i * 2.4) * 0.35, 1.34, 0.6 + Math.cos(i * 2.4) * 0.35, 0.1), p: i, y: 1.3 });
-      berry(g, -2.0, 0.85, 0.8, 0.4); berry(g, -2.4, 0.65, 0.2, 0.28);
+    g => { /* ジャム工房: レンガのかまど・銅鍋・瓶の棚 */
+      chimney(g, 1.3, -1.3, 4.2);
+      box(g, tm('brick', '#9a5643', 1, 1), -1.5, 0.55, 1.5, 1.2, 0.7, 0.9); flames.push(ball(g, '#ff8a2a', -1.5, 0.45, 1.96, 0.14, { emissive: '#ff5a00' }));
+      C(g, '#b8693a', -1.5, 1.12, 1.5, 0.5, 0.45, 0.36, metal); ring(g, mat('#c97b46', metal), -1.5, 1.35, 1.5, 0.5, 0.04, 1); C(g, '#7d1f30', -1.5, 1.33, 1.5, 0.47, 0.02);
+      for (let i = 0; i < 4; i++) bubbles.push({ o: ball(g, '#a02b40', -1.5 + Math.sin(i * 2.4) * 0.25, 1.35, 1.5 + Math.cos(i * 2.4) * 0.25, 0.04), p: i, y: 1.33 });
+      for (const y of [0.55, 1.1, 1.65]) { wood(g, 1.35, y, 1.2, 1.5, 0.08, 0.4); for (let i = 0; i < 6; i++) { C(g, ['#8e1f33', '#c25a1c', '#5b2350'][(i + Math.round(y * 2)) % 3], 0.75 + i * 0.24, y + 0.18, 1.2, 0.09, 0.26, undefined, { roughness: 0.15, metalness: 0.2 }); C(g, '#d8cfae', 0.75 + i * 0.24, y + 0.34, 1.2, 0.095, 0.06); } }
+      for (const x of [0.62, 2.08]) wood(g, x, 1.0, 1.2, 0.09, 1.6, 0.42);
     },
-    g => { /* チーズ: 三角チーズの館 */
-      const s = new THREE.Shape(); s.moveTo(-1.9, 0); s.lineTo(1.9, 0); s.lineTo(1.9, 2.9); s.lineTo(-1.9, 1.3);
-      add(g, new THREE.ExtrudeGeometry(s, { depth: 1.8, bevelEnabled: true, bevelSize: 0.1, bevelThickness: 0.1, bevelSegments: 2 }), glossy('#ffc21f'), 0, 0.3, -1.3);
-      for (const [x, y, r] of [[-1.25, 0.75, 0.22], [1.2, 1.9, 0.34], [1.35, 0.7, 0.18], [0.35, 1.9, 0.2], [-0.8, 1.45, 0.14]]) sph(g, '#e09000', x, y, 0.6, r).scale.z = 0.25;
-      const roof = box(g, '#2f7fd0', 0, 2.58, -0.4, 4.35, 0.2, 2.3); roof.rotation.z = Math.atan2(1.6, 3.8); door(g, 0.68);
-      for (const x of [-2.3, 2.3]) { tube(g, '#dfe6ee', x, 0.85, 0.7, 0.34, 1.0, 0.4); tube(g, '#3d6fb5', x, 1.45, 0.7, 0.22, 0.2); }
-      for (let i = 0; i < 3; i++) tube(g, '#ffd95c', -1.3, 0.45 + i * 0.27, 1.45, 0.5 - i * 0.06, 0.24);
+    g => { /* チーズ工房: 熟成棚とミルク缶 */
+      chimney(g, -1.4, -1.3, 4.2);
+      for (const y of [0.6, 1.15]) { wood(g, -1.45, y, 1.35, 1.5, 0.09, 0.6); for (let i = 0; i < 3; i++) C(g, i % 2 ? '#d9a441' : '#e8bd62', -1.95 + i * 0.5, y + 0.18, 1.35, 0.23, 0.26); }
+      for (const x of [-2.2, -0.7]) wood(g, x, 0.75, 1.35, 0.09, 1.1, 0.6);
+      can(g, 1.1, 1.25); can(g, 1.62, 1.35); can(g, 1.35, 1.75); barrel(g, 2.55, 0.2, -0.3, 0.42);
     },
-    g => { /* 毛糸: 巨大な毛糸玉の工房 */
-      sph(g, '#e95f9b', 0, 1.85, -0.4, 1.65); for (let i = 0; i < 9; i++) ring(g, glossy(i % 2 ? '#ff9cc4' : '#c73f7c'), 0, 1.85, -0.4, 1.66, 0.07).rotation.set(i * 0.7, i * 0.45, 0);
-      for (const s of [-1, 1]) { const n = tube(g, '#3fc7c0', s * 0.55, 3.9, -0.5, 0.09, 2.4); n.rotation.z = -s * 0.55; sph(g, '#ffd23f', s * 1.18, 4.92, -0.5, 0.22); }
-      door(g, 1.3); wheel(g, '#a8632c', 2.15, 1.2, 0.7, 0.8, 1.8); box(g, '#a8632c', 2.15, 0.5, 0.7, 1.2, 0.2, 0.45);
-      for (const x of [-2.6, -1.5]) box(g, '#a8632c', x, 1.1, 0.8, 0.1, 1.8, 0.1);
-      box(g, '#a8632c', -2.05, 2.0, 0.8, 1.2, 0.08, 0.08); ['#ffd23f', '#5aa9ff', '#8fd05a'].forEach((c, i) => { box(g, c, -2.4 + i * 0.36, 1.55, 0.8, 0.3, 0.85, 0.07); sph(g, c, -2.4 + i * 0.36, 0.6, 1.4, 0.26); });
+    g => { /* 織物工房: 糸車・染めた糸かせの干し場 */
+      wheel(g, '#6e4c30', -1.55, 1.15, 1.45, 0.65, 1.6); wood(g, -1.25, 0.55, 1.45, 1.4, 0.12, 0.35); for (const x of [-1.8, -0.75]) wood(g, x, 0.38, 1.45, 0.08, 0.35, 0.3); wood(g, -1.55, 0.85, 1.32, 0.07, 0.6, 0.07);
+      for (const x of [0.35, 2.15]) wood(g, x, 1.05, 1.55, 0.09, 1.7, 0.09);
+      wood(g, 1.25, 1.88, 1.55, 1.9, 0.08, 0.08);
+      ['#7d3f4a', '#c08a3e', '#3f5f7d', '#6d7d46', '#d8d0bd'].forEach((c, i) => { for (const d of [-0.05, 0.05]) { const r = ring(g, mat(c, { flatShading: false }), 0.6 + i * 0.33 + d, 1.52, 1.55, 0.11, 0.035); r.scale.y = 3; } });
     }
   ];
   function machine(n, name) {
-    const g = new THREE.Group(), main = ['#ffcf3f', '#8fd05a', '#ff9a3d', '#ff5d73', '#4aa8ff', '#c77dff'][n];
-    tube(g, '#d9cdb4', 0, 0.1, 0, 2.75, 0.2, 2.85); hoop(g, main, 0.22, 2.7, 0.08);
+    const g = new THREE.Group(), s = SPEC[n];
+    const h = house(s[0], s[1], s[2], s[3], s[4], s[5]); h.position.z = -0.8; g.add(h);
+    box(g, tm('stone', '#8f877a', 3, 2), 0, 0.06, 0.45, 5, 0.22, 4.2);
     DESIGN[n](g);
-    for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2, x = Math.cos(a) * 2.6, z = Math.sin(a) * 2.6; if (z > 1.5 && Math.abs(x) < 1.2) continue; sph(g, '#46a23c', x, 0.3, z, 0.2, 0.8); ball(g, ['#ff5d8f', '#ffe14d', '#ffffff', '#b77dff'][i % 4], x, 0.5, z, 0.11); }
-    for (const x of [-1.6, 1.6]) { tube(g, '#fff3d0', x, 1.4, 2.1, 0.07, 2.4); lamps.push(sph(g, new THREE.Color(main).getStyle(), x, 2.7, 2.1, 0.16)); }
-    for (let i = 0; i < 9; i++) { const f = cone(g, ['#ff4d6d', '#ffd23f', '#3fc7c0'][i % 3], -1.44 + i * 0.36, 2.35 - Math.sin(i / 8 * Math.PI) * 0.25, 2.1, 0.13, 0.3); f.rotation.x = Math.PI; }
-    sign(g, name);
-    g.scale.setScalar(0.95);
+    for (let i = 0; i < 14; i++) { const x = (i % 2 ? 1 : -1) * (2.4 + (i % 3) * 0.12), t = ball(g, ['#4f6b32', '#5d7a3a'][i % 2], x, 0.24, -1.4 + Math.floor(i / 2) * 0.55, 0.17); t.scale.y = 0.7; }
+    wood(g, 2.2, 0.55, 2.4, 0.1, 0.8, 0.1); sign(g, name);
     return g;
   }
   function ranch() {
@@ -198,7 +191,7 @@ const Gfx = (function () {
   const style = document.createElement('style');
   style.textContent = '#panel-body .sec{background:linear-gradient(90deg,#4f9a5b,#8cc36a);color:#fff;padding:8px 14px;border-radius:12px;font-weight:700;margin:16px 0 8px;box-shadow:0 3px 8px rgba(40,80,40,.25)}#panel-body .card{background:linear-gradient(180deg,#fffef8,#fbf0d8);color:#3d2b1c;border:1px solid #e3c995;border-radius:16px;box-shadow:0 4px 10px rgba(90,60,20,.16)}#panel-body .card .dm{color:#6d5640}#panel-body .gicon{font-size:30px;margin-right:8px}';
   document.head.appendChild(style);
-  return { machine, ranch, upgrade };
+  return { machine, ranch };
 })();
 
 /* 加工場・牧場拡張・解雇・ものがたり */
@@ -283,7 +276,7 @@ const Extra = (function () {
       m.addEventListener('click', e => { if (e.target === m) close(); });
       document.body.appendChild(m);
     }
-    m.hidden = false; return m;
+    m.style.display = 'flex'; return m;
   }
   function panel(inner) {
     const m = modal();
@@ -293,7 +286,7 @@ const Extra = (function () {
     m.querySelector('#dev-x').onclick = close;
     return m;
   }
-  function close() { const m = document.getElementById('dev-modal'); if (m) m.hidden = true; }
+  function close() { const m = document.getElementById('dev-modal'); if (m) m.style.display = 'none'; }
   document.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
   function openGate() {
     const m = panel('<h3 style="margin:0 0 6px;font-size:22px">開発用メニュー</h3>' +
