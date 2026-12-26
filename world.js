@@ -24,7 +24,7 @@ const World = {};
   World.H = H; World.POND = POND;
 
   /* 植生を置かない場所 */
-  const CIRC = [[-26, -18, 9], [24, -22, 9.5], [-6, -34, 4.5], [14, 22, 5.5], [-12, 17, 3.2], [-15, -14, 2.4], [-28, 18, 12.5], [34, -7.5, 3.5]];
+  const CIRC = [[-15, -23, 3.5], [-9, -23, 3.5], [-3, -23, 3.5], [3, -23, 3.5], [9, -23, 3.5], [15, -23, 3.5], [-26, -18, 9], [24, -22, 9.5], [-6, -34, 4.5], [14, 22, 5.5], [-12, 17, 3.2], [-15, -14, 2.4], [-28, 18, 12.5], [34, -7.5, 3.5]];
   const PATHS = [
     [[-22.5, -14], [-17, -9.5], [-13.5, -5]],
     [[0, 13], [3, 16], [8, 19.5], [12, 21.5]],
@@ -45,7 +45,7 @@ const World = {};
   function blocked(x, z, margin, forTree) {
     margin = margin || 0;
     for (const c of CIRC) if (Math.hypot(x - c[0], z - c[1]) < c[2] + margin) return true;
-    const fm = forTree ? 17 : 13.3;
+    const fm = forTree ? 20 : 16.2;
     if (Math.abs(x) < fm + margin * 0.5 && Math.abs(z) < fm + margin * 0.5) return true;
     if (forTree && x > 23 && x < 49 && z > -12 && z < 20) return true;
     if (distToPath(x, z) < 1.6 + margin) return true;
@@ -310,16 +310,16 @@ const World = {};
     grassMesh.userData.max = gi; grassMesh.count = gi; grassMesh.frustumCulled = false; grassMesh.receiveShadow = true;
     scene.add(grassMesh);
     // 未開墾マスの野草(畑拡張で消える)
-    const FG = 16, per = [];
+    const FG = 6, per = [];
     fieldGrass = new THREE.InstancedMesh(tuft, grassMat, GRID * GRID * FG);
     fieldGrass.frustumCulled = false; fieldGrass.receiveShadow = true;
     fieldGrass.userData.tiles = [];
     for (let j = 0; j < GRID; j++) for (let i = 0; i < GRID; i++) for (let k = 0; k < FG; k++) {
       const idx = (j * GRID + i) * FG + k, cx = (i - GRID / 2 + 0.5) * TILE, cz = (j - GRID / 2 + 0.5) * TILE;
-      e.set(0, r() * TAU, 0); q.setFromEuler(e); const sc = 0.8 + r() * 0.9;
-      m.compose(p.set(cx + (r() - 0.5) * 1.8, -0.02, cz + (r() - 0.5) * 1.8), q, s.set(sc, sc * (0.9 + r() * 0.6), sc));
+      e.set(0, r() * TAU, 0); q.setFromEuler(e); const sc = 0.7 + r() * 0.9;
+      m.compose(p.set(cx + (r() - 0.5) * 1.8, -0.02, cz + (r() - 0.5) * 1.8), q, s.set(sc, sc * (0.8 + r() * 0.6), sc));
       fieldGrass.setMatrixAt(idx, m);
-      const v = 0.8 + r() * 0.35; col.setRGB(v, v, v * 0.92); fieldGrass.setColorAt(idx, col);
+      const v = 0.75 + r() * 0.4; col.setRGB(v, v, v * 0.92); fieldGrass.setColorAt(idx, col);
     }
     World.fieldGrassPer = FG;
     scene.add(fieldGrass);

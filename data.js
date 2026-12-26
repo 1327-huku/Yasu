@@ -5,7 +5,7 @@
 const DAYS_PER_SEASON = 7;
 const YEAR_DAYS = 28;
 const DAY_SECONDS = 120;          // ×1 のとき 1日 = 実時間120秒
-const GRID = 12;                  // 畑の最大マス数 (12x12)
+const GRID = 16;                  // 畑の最大マス数 (12x12)
 const TILE = 2;                   // 1マスの大きさ(ワールド単位)
 const SEASONS = ['spring', 'summer', 'autumn', 'winter'];
 const SEASON_JP = { spring: '春', summer: '夏', autumn: '秋', winter: '冬' };
@@ -53,6 +53,9 @@ const PRODUCTS = {
   milk: { id: 'milk', name: 'ぎゅうにゅう', price: 64, kind: 'product' },
   wool: { id: 'wool', name: 'ひつじの毛',   price: 96, kind: 'product' }
 };
+const MADE = [['flour','小麦粉','wheat',2,90,'製粉機',400],['pickle','漬物','turnip',3,170,'漬物だる',600],['mayo','マヨネーズ','egg',3,150,'かくはん機',900],['jam','いちごジャム','strawberry',3,200,'ジャム鍋',1200],['cheese','チーズ','milk',2,230,'チーズ工房',2000],['yarn','毛糸','wool',2,340,'糸車',2500]];
+for (const m of MADE) PRODUCTS[m[0]] = { id: m[0], name: m[1], price: m[4], kind: 'product' };
+
 /* ---- 魚 (池で釣る) ---- w: 季節ごとの釣れやすさ / diff: 難しさ 0..1 / size: cm ---- */
 const FISH = {
   moroko:   { id: 'moroko',   name: 'もろこ',     price: 18,  kind: 'fish', w: { spring: 20, summer: 22, autumn: 22, winter: 8 },  diff: 0.10, size: [6, 12],  desc: '群れで泳ぐ小さな魚。' },
@@ -83,34 +86,8 @@ const FORAGE_ORDER = ['tsukushi', 'warabi', 'nobaraichigo', 'ajisai', 'kuri', 'k
 const DEX_ORDER = [...FISH_ORDER, ...FORAGE_ORDER];
 const DEX_REWARDS = [{ n: 4, coins: 120 }, { n: 8, coins: 260 }, { n: 12, coins: 520 }, { n: 18, coins: 1500 }];
 
-/* ---- 加工品 (工房で作る・高く売れる) ---- */
-const PROCESSED = {
-  jam:       { id: 'jam',       name: 'いちごジャム', price: 150, kind: 'processed', icon: 'strawberry', desc: 'いちご3つから2つ作れます。' },
-  tsukemono: { id: 'tsukemono', name: 'たくあん',     price: 110, kind: 'processed', icon: 'daikon',     desc: 'だいこん2つから2つ作れます。' },
-  tsukudani: { id: 'tsukudani', name: 'きのこの佃煮', price: 210, kind: 'processed', icon: 'kinoko',     desc: 'きのこ3つから2つ作れます。' }
-};
-/* 工房のレシピ。in: 材料と個数 / days: 仕込みの日数(1日=120秒) / out: できる数 */
-const RECIPES = {
-  jam:       { id: 'jam',       name: 'いちごジャム', in: { strawberry: 3 }, days: 0.5,  out: 2, lv: 2 },
-  tsukemono: { id: 'tsukemono', name: 'たくあん',     in: { daikon: 2 },     days: 0.4,  out: 2, lv: 3 },
-  tsukudani: { id: 'tsukudani', name: 'きのこの佃煮', in: { kinoko: 3 },     days: 0.6,  out: 2, lv: 4 }
-};
-const RECIPE_ORDER = ['jam', 'tsukemono', 'tsukudani'];
-const KILN_SLOTS = 3;
-
-/* ---- 今日のしごと (毎日3つ) ---- */
-const MISSION_TEMPLATES = [
-  { key: 'harvest', n: [6, 12], text: n => '作物を' + n + '個収穫する', reward: 14 },
-  { key: 'sold',    n: [5, 12], text: n => '市場で' + n + '個売る',     reward: 12 },
-  { key: 'fished',  n: [2, 4],  text: n => '魚を' + n + '匹釣る',       reward: 30 },
-  { key: 'foraged', n: [2, 4],  text: n => '野山で' + n + '回採集する', reward: 22 },
-  { key: 'pets',    n: [2, 3],  text: n => '動物を' + n + '回なでる',   reward: 10 },
-  { key: 'crafted', n: [1, 2],  text: n => '工房で' + n + '回仕込む',   reward: 28 }
-];
-const MISSION_BONUS = 120;   // 3つ全部達成したときのボーナス
-
-const ITEMS = Object.assign({}, CROPS, PRODUCTS, FISH, FORAGE, PROCESSED);
-const ITEM_ORDER = [...CROP_ORDER, 'egg', 'milk', 'wool', ...FISH_ORDER, ...FORAGE_ORDER, ...Object.keys(PROCESSED)];
+const ITEMS = Object.assign({}, CROPS, PRODUCTS, FISH, FORAGE);
+const ITEM_ORDER = [...CROP_ORDER, 'egg', 'milk', 'wool', ...MADE.map(m => m[0]), ...FISH_ORDER, ...FORAGE_ORDER];
 
 /* ---- 設置物 ---- */
 const DECOR = {
@@ -128,7 +105,9 @@ const UPGRADES = {
   land: [
     { cost: 600,  lv: 2, size: 8,  name: '畑をひろげる (8×8)' },
     { cost: 1800, lv: 4, size: 10, name: '畑をひろげる (10×10)' },
-    { cost: 4500, lv: 6, size: 12, name: '畑をひろげる (12×12)' }
+    { cost: 4500, lv: 6, size: 12, name: '畑をひろげる (12×12)' },
+    { cost: 9000, lv: 7, size: 14, name: '空き地を買って開拓 (14×14)' },
+    { cost: 20000, lv: 8, size: 16, name: '大きな空き地を開拓 (16×16)' }
   ],
   range: [
     { cost: 500,  lv: 3, name: 'ひろびろ農具 I (十字5マス)' },
@@ -192,10 +171,6 @@ const ACHIEVEMENTS = [
   { id: 'fishAll',   name: '池のぬし',           desc: '魚の図鑑をすべて埋める',      test: S => FISH_ORDER.every(id => S.dex && S.dex[id]) },
   { id: 'forage1',   name: 'はじめての採集',     desc: '野山で何かを拾う',            test: S => (S.stats.foraged || 0) >= 1 },
   { id: 'forage40',  name: '山のめぐみ',         desc: '採集を40回する',              test: S => (S.stats.foraged || 0) >= 40 },
-  { id: 'kiln1',      name: 'はじめての仕込み',   desc: '工房で加工品を仕込む',        test: S => (S.stats.crafted || 0) >= 1 },
-  { id: 'kiln20',    name: '町一番の漬物屋',     desc: '工房で20回仕込む',            test: S => (S.stats.crafted || 0) >= 20 },
-  { id: 'mission10', name: 'しごとの達人',       desc: '今日のしごとを30個達成する',  test: S => (S.stats.missions || 0) >= 30 },
-  { id: 'mission1',  name: 'まじめな農家',       desc: '今日のしごとを初めて全部達成', test: S => !!S.flags.allMissions },
   { id: 'dex12',     name: '図鑑づくり',         desc: '図鑑を12種類埋める',          test: S => Object.keys(S.dex || {}).length >= 12 },
 ];
 
