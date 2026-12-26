@@ -557,16 +557,31 @@ const Extra = (function () {
   document.body.appendChild(menuBtn);
   function menuPanel() {
     const B = 'display:block;width:100%;margin:10px 0;padding:16px;font-size:20px;font-weight:700;border-radius:14px;border:none;background:#3b8f4a;color:#fff;text-align:left;cursor:pointer';
+    const BG = B.replace('#3b8f4a', '#8a7a66').replace('font-size:20px', 'font-size:17px');
     show('<h2 style="margin:0 0 8px;font-size:26px">メニュー</h2>' +
       '<button data-m="harvest" style="' + B + '">🧺 収穫した作物の使い道</button>' +
       '<button data-m="grow" style="' + B + '">🌱 作物の育ち具合</button>' +
       '<button data-m="play" style="' + B + '">🎯 あそぶ（ごほうびがもらえる）</button>' +
-      '<button data-m="help" style="' + B + '">❓ あそびかた</button>');
+      '<button data-m="rules" style="' + B + '">🎣 釣りのルール</button>' +
+      '<button data-m="streak" style="' + B + '">🏆 連続ボーナス</button>' +
+      '<button data-m="help" style="' + B + '">❓ あそびかた</button>' +
+      '<button data-m="hide" style="' + BG + '">メニューボタンを隠す（小さい ☰ で戻せます）</button>');
     body.querySelectorAll('[data-m]').forEach(b => b.onclick = () => {
       const k = b.dataset.m;
-      if (k === 'harvest') harvestPanel(); else if (k === 'grow') growPanel(); else if (k === 'help') helpPanel(); else { close(); open.click(); }
+      if (k === 'harvest') harvestPanel(); else if (k === 'grow') growPanel(); else if (k === 'help') helpPanel(); else if (k === 'rules') fishRules(); else if (k === 'streak') streakPanel(); else if (k === 'hide') { close(); setHidden(true); } else { close(); open.click(); }
     });
   }
+  const HIDE_KEY = 'kz-menu-hidden';
+  const mini = document.createElement('button');
+  mini.textContent = '☰'; mini.title = 'メニューを表示';
+  mini.style.cssText = 'position:fixed;left:10px;bottom:calc(128px + env(safe-area-inset-bottom,0px));z-index:21;width:40px;height:40px;border-radius:20px;border:2px solid rgba(255,255,255,.7);background:rgba(47,107,59,.55);color:#fff;font-size:18px;cursor:pointer;display:none';
+  document.body.appendChild(mini);
+  function setHidden(v) {
+    try { localStorage.setItem(HIDE_KEY, v ? '1' : ''); } catch (e) {}
+    menuBtn.style.display = v ? 'none' : 'block'; mini.style.display = v ? 'block' : 'none';
+  }
+  setHidden(!!(function () { try { return localStorage.getItem(HIDE_KEY); } catch (e) { return ''; } })());
+  mini.onclick = () => setHidden(false);
   menuBtn.onclick = menuPanel;
 
   // 作物をタップすると、残り時間を小さく表示する（収穫できるときは何もしない＝いつも通り収穫）
@@ -583,11 +598,63 @@ const Extra = (function () {
     const p = World.groundPoint(e.clientX, e.clientY, rect); if (!p) return;
     const tile = Field.tileAt(p.x, p.z); if (!tile || !tile.c) return;
     const k = s.tiles.indexOf(tile); if (k < 0) return;
-    const name = (CROPS[tile.c] && CROPS[tile.c].name) || tile.c;
     if (Game.isRipe(tile)) return;
-    const need = Game.needDays(tile), left = Math.max(0, need - tile.g), pct = Math.min(100, Math.round(tile.g / need * 100));
-    showBubble(e.clientX, e.clientY, name + '：あと約' + (Math.ceil(left * 10) / 10) + '日（' + pct + '%）');
+    const name = (CROPS[tile.c] && CROPS[tile.c].name) || tile.c;
+    const need = Game.needDays(tile), left = Math.max(0, need - tile.g);
+    const i = k % GRID, j = Math.floor(k / GRID);
+    const rate = Game.growMult(tile, i, j), speed = UI.state.speed;
+    let line;
+    if (speed <= 0) line = 'ねている間は止まっています';
+    else if (rate <= 0) line = '今は育ちません';
+    else {
+      const min = Math.max(1, Math.round(left / rate * DAY_SECONDS / speed / 60));
+      line = 'あと約 ' + min + ' 分で収穫';
+    }
+    const hint = !tile.w ? '　水をまくと早く育ちます' : '';
+    showBubble(e.clientX, e.clientY, name + '：' + line + hint);
   }, false);
+
+  // 釣りのルール（初めて釣りを始めたときに自動で出る。メニューからもいつでも見られる）
+  function fishRules() {
+    show('<h2 style="margin:0 0 6px;font-size:26px">🎣 釣りのルール</h2>' +
+      '<div style="display:flex;gap:10px;margin:10px 0"><b style="flex:0 0 34px;height:34px;border-radius:17px;background:#3b8f4a;color:#fff;text-align:center;line-height:34px">1</b><div><b>糸をたらす</b><br>「えいっ」と投げると、うきが浮かびます。</div></div>' +
+      '<div style="display:flex;gap:10px;margin:10px 0"><b style="flex:0 0 34px;height:34px;border-radius:17px;background:#3b8f4a;color:#fff;text-align:center;line-height:34px">2</b><div><b>うきが沈んだら「釣る！」</b><br>ぐっと沈んだ瞬間に押します。早すぎても大丈夫です。</div></div>' +
+      '<div style="display:flex;gap:10px;margin:10px 0"><b style="flex:0 0 34px;height:34px;border-radius:17px;background:#3b8f4a;color:#fff;text-align:center;line-height:34px">3</b><div><b>緑のわくに魚を入れる</b><br>押している間はわくが上がり、離すと下がります。（スペースキーでも同じ）</div></div>' +
+      '<div style="display:flex;gap:10px;margin:10px 0"><b style="flex:0 0 34px;height:34px;border-radius:17px;background:#3b8f4a;color:#fff;text-align:center;line-height:34px">4</b><div><b>ゲージがいっぱいになると釣れます</b><br>わくから魚が外れ続けると、逃げられます。</div></div>' +
+      '<p style="font-size:16px;color:#555;margin:8px 0 0">うまく釣れたら、魚が図鑑に登録されます。</p>');
+    body.insertAdjacentHTML('beforeend', '');
+  }
+  try {
+    const seen = localStorage.getItem('kz-fish-rules-seen');
+    const fishing = document.getElementById('fishing');
+    if (fishing) new MutationObserver(() => {
+      if (!fishing.hidden && !localStorage.getItem('kz-fish-rules-seen')) { localStorage.setItem('kz-fish-rules-seen', '1'); fishRules(); }
+    }).observe(fishing, { attributes: true, attributeFilter: ['hidden'] });
+  } catch (e) { /* noop */ }
+
+  // 連続ボーナス: 今日の目標を3つすべて達成した日が続くほど、ごほうびが増える
+  function streakPanel() {
+    const s = Game.get(); const n = s.streak || 0;
+    show('<h2 style="margin:0 0 6px;font-size:26px">🏆 連続ボーナス</h2>' +
+      '<p style="font-size:22px;margin:10px 0"><b>今 ' + n + ' 日</b> つづいています</p>' +
+      '<p style="margin:0 0 8px">毎日、今日の目標（あそび場の画面）を3つ達成すると、1日つづくごとに <b>ごほうびが増えます</b>。</p>' +
+      '<ul style="margin:0 0 8px;padding-left:22px;font-size:18px"><li>1日達成: +200 コイン</li><li>3日つづけて達成: 追加で +500 コイン</li><li>7日つづけて達成: 追加で +2,000 コイン</li></ul>' +
+      '<p style="font-size:16px;color:#555">途中で1日でも達成できなかったら、また1日目からです。</p>');
+  }
+  setInterval(() => {
+    if (typeof Game === 'undefined' || !Game.get) return;
+    const s = Game.get(); const d = s.daily;
+    if (!d || !d.done || d.done.length < 3 || !d.done.every(x => x) || d.bonusDay === d.day) return;
+    d.bonusDay = d.day;
+    s.streak = (s.streakDay === d.day - 1) ? (s.streak || 0) + 1 : 1;
+    s.streakDay = d.day;
+    let reward = 200;
+    if (s.streak === 3) reward += 500;
+    if (s.streak === 7) reward += 2000;
+    Game.earn(reward);
+    Game.toast('連続 ' + s.streak + ' 日達成！ +' + reward + ' コイン', 'good');
+    Game.save();
+  }, 2000);
 
   // データ削除: 小さく、確認の言葉を入れないと消えない
   function confirmWipe(onOk) {

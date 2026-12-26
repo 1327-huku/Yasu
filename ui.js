@@ -374,7 +374,7 @@ const UI = {};
     if (st === 'walk') { msg.textContent = '桟橋へ向かいます…'; sub.textContent = ''; }
     else if (st === 'cast') { msg.textContent = 'えいっ！'; sub.textContent = ''; }
     else if (st === 'wait') { msg.textContent = 'うきを見つめて…'; sub.textContent = 'うきが ぐっと沈んだら「釣る！」を押します。早すぎても大丈夫です。'; hook.hidden = false; hook.textContent = '釣る！'; hook.classList.add('dim'); }
-    else if (st === 'bite') { msg.textContent = 'いま！'; msg.classList.add('hot'); sub.textContent = ''; hook.hidden = false; hook.classList.remove('dim'); hook.textContent = 'あわせる！'; }
+    else if (st === 'bite') { msg.textContent = 'いま！'; msg.classList.add('hot'); sub.textContent = ''; hook.hidden = false; hook.classList.remove('dim'); hook.textContent = '釣る！'; }
     else if (st === 'reel') { msg.textContent = 'ひいてる！'; sub.textContent = '緑のわくの中に、さかなを入れ続けてください。(スペースキー、または長押し)'; reel.hidden = false; hold.hidden = false; }
     else if (st === 'result') {
       const r = f.result, it = ITEMS[r.id];
