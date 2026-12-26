@@ -527,6 +527,8 @@ function renderIcons(size) {
     for (const id of ['egg', 'milk', 'wool', ...FISH_ORDER, ...FORAGE_ORDER]) shoot(id, buildProduce(id));
     for (const t of ['hoe', 'can', 'basket', 'seedbag', 'hat', 'lantern', 'shovel']) shoot('tool_' + t, buildTool(t), { ry: t === 'hoe' || t === 'shovel' ? -0.3 : -0.55, zoom: t === 'hoe' || t === 'shovel' ? 0.78 : 1 });
   } catch (e) { console.error('icon render failed', e); }
+  // 加工品は元の作物の絵を使う
+  ICONS.jam = ICONS.strawberry; ICONS.tsukemono = ICONS.daikon; ICONS.tsukudani = ICONS.kinoko;
   rd.dispose();
   if (rd.forceContextLoss) rd.forceContextLoss();
 }

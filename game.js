@@ -33,13 +33,14 @@ const Game = (function () {
     const st = {
       v: 1, rs: (Date.now() ^ 0x5bd1e995) | 0,
       t: 0.25, day: 0, coins: 300, xp: 0,
-      stats: { harvest: 0, sold: 0, earned: 0, orders: 0, pets: 0, festivals: 0, crops: {} },
+      stats: { harvest: 0, sold: 0, earned: 0, orders: 0, pets: 0, festivals: 0, crops: {}, fished: 0, foraged: 0, crafted: 0, missions: 0 },
       inv: {}, dex: {}, tiles: [], items: [], animals: [], helpers: [],
       auto: { on: false, crop: 'turnip' },
       up: { land: 0, range: 0, storage: 0 },
       market: { mul: {}, sat: {}, prev: {} },
       orders: [], weather: { type: 'sunny', start: 0, end: 0 }, rainDay: -1,
-      ach: {}, flags: {}, tut: {}, today: freshToday(), yesterday: null, lastLv: 1, sellOnHarvest: true
+      ach: {}, flags: {}, tut: {}, today: freshToday(), yesterday: null, lastLv: 1, sellOnHarvest: true,
+      fishLevel: 'normal', kiln: [], missions: [], savedAt: 0
     };
     for (let i = 0; i < GRID * GRID; i++) st.tiles.push(blankTile());
     for (const id of ITEM_ORDER) { st.market.mul[id] = 1; st.market.sat[id] = 1; st.market.prev[id] = ITEMS[id].price; }
@@ -48,17 +49,11 @@ const Game = (function () {
 
   function init(state) {
     S = state || newState();
-    // 12×12の旧セーブを16×16の中央へ移す
-    if (S.tiles.length === 144) {
-      const t = Array.from({ length: GRID * GRID }, blankTile);
-      S.tiles.forEach((v, k) => { t[(Math.floor(k / 12) + 2) * GRID + k % 12 + 2] = v; });
-      S.tiles = t; for (const it of S.items) { it.i += 2; it.j += 2; }
-    }
     // 古い/壊れたデータへの保険
     const base = newState();
     for (const k of Object.keys(base)) if (S[k] === undefined) S[k] = base[k];
     while (S.tiles.length < GRID * GRID) S.tiles.push(blankTile());
-    S.stats.fished = S.stats.fished || 0; S.stats.foraged = S.stats.foraged || 0;
+    for (const k of ['fished', 'foraged', 'crafted', 'missions']) S.stats[k] = S.stats[k] || 0;
     for (const id of ITEM_ORDER) {
       if (S.market.mul[id] === undefined) S.market.mul[id] = 1;
       if (S.market.sat[id] === undefined) S.market.sat[id] = 1;
@@ -66,6 +61,7 @@ const Game = (function () {
     }
     boostDirty = true;
     if (!S.orders.length) for (let k = 0; k < 3; k++) S.orders.push(genOrder());
+    if (!S.missions || !S.missions.length) newMissions();
     return S;
   }
 
@@ -73,7 +69,7 @@ const Game = (function () {
   const idx = (i, j) => j * GRID + i;
   const tile = (i, j) => S.tiles[idx(i, j)];
   const inGrid = (i, j) => i >= 0 && j >= 0 && i < GRID && j < GRID;
-  const landSize = () => [6, 8, 10, 12, 14, 16][S.up.land];
+  const landSize = () => [6, 8, 10, 12][S.up.land];
   function unlocked(i, j) {
     const n = landSize(), lo = (GRID - n) / 2;
     return i >= lo && i < lo + n && j >= lo && j < lo + n;
@@ -508,7 +504,7 @@ const Game = (function () {
     if (!u) return { ok: false, msg: 'これ以上は雇えません' };
     if (u.lv > level()) return fail('nolv');
     if (!spend(u.cost)) return fail('nocoin');
-    S.helpers.push({ name: HELPER_NAMES.find(x => !S.helpers.some(h => h.name === x)), idx: n });
+    S.helpers.push({ name: HELPER_NAMES[n % HELPER_NAMES.length], idx: n });
     emit('helper+', S.helpers[n]); emit('stats'); checkAch();
     return { ok: true };
   }
@@ -601,6 +597,70 @@ const Game = (function () {
     return { ok: true, isNew };
   }
 
+
+  /* ---------- 今日のしごと ---------- */
+  function newMissions() {
+    const pool = MISSION_TEMPLATES.slice(), picks = [];
+    while (picks.length < 3 && pool.length) picks.push(pool.splice(randInt(0, pool.length - 1), 1)[0]);
+    S.missions = picks.map(t => {
+      const n = randInt(t.n[0], t.n[1]);
+      return { key: t.key, n, base: S.stats[t.key] || 0, text: t.text(n), reward: t.reward + Math.round(level() * 2), claimed: false };
+    });
+    emit('stats');
+  }
+  function missions() {
+    return S.missions.map(m => ({ ...m, now: Math.min(m.n, (S.stats[m.key] || 0) - m.base) }));
+  }
+  function claimMission(k) {
+    const m = S.missions[k];
+    if (!m || m.claimed || (S.stats[m.key] || 0) - m.base < m.n) return { ok: false };
+    m.claimed = true; S.stats.missions++;
+    earn(m.reward); gainXp(10);
+    toast('しごと達成！ +' + m.reward + ' コイン', 'good');
+    if (S.missions.every(x => x.claimed)) {
+      S.flags.allMissions = 1; earn(MISSION_BONUS); gainXp(30);
+      toast('今日のしごと、ぜんぶ達成！ボーナス +' + MISSION_BONUS + ' コイン', 'good');
+    }
+    emit('stats'); checkAch(); save();
+    return { ok: true, reward: m.reward };
+  }
+
+  /* ---------- 工房 (加工) ---------- */
+  function craft(rid) {
+    const R = RECIPES[rid];
+    if (!R) return { ok: false, msg: 'そのレシピはありません' };
+    if (level() < R.lv) return { ok: false, msg: 'レベル ' + R.lv + ' で作れるようになります' };
+    if (S.kiln.length >= KILN_SLOTS) return { ok: false, msg: '工房がいっぱいです(仕込み中: ' + KILN_SLOTS + 'つ)' };
+    for (const id in R.in) { let have = 0; const s = stock(id); have = s[0] + s[1]; if (have < R.in[id]) return { ok: false, msg: ITEMS[id].name + 'が足りません' }; }
+    for (const id in R.in) {
+      let need = R.in[id];
+      for (const q of [0, 1]) { const take = Math.min(need, S.inv[id][q]); S.inv[id][q] -= take; need -= take; }
+    }
+    S.kiln.push({ rid, left: R.days });
+    S.stats.crafted++;
+    emit('inv'); emit('kiln'); emit('stats'); checkAch();
+    return { ok: true };
+  }
+  function tickKiln(dt) {
+    if (!S.kiln.length) return;
+    for (const k of S.kiln) if (k.left > 0) k.left = Math.max(0, k.left - dt);
+    for (let i = S.kiln.length - 1; i >= 0; i--) {
+      const k = S.kiln[i], R = RECIPES[k.rid];
+      if (k.left > 0) continue;
+      if (addItem(R.out_id || k.rid, 0, R.out)) { S.kiln.splice(i, 1); emit('kilndone', { rid: k.rid, n: R.out }); }
+    }
+  }
+
+  /* ---------- 留守中の進み ---------- */
+  /** 離れていた日数ぶん時間を進める (1回の訪問で最大2日) */
+  function offline(days) {
+    const before = S.stats.earned, h0 = S.stats.harvest;
+    let rem = Math.max(0, days);
+    while (rem > 1e-6) { const st = Math.min(0.05, rem); tick(st); rem -= st; }
+    return { days, earned: S.stats.earned - before, harvest: S.stats.harvest - h0 };
+  }
+  function setFishLevel(v) { S.fishLevel = ['easy', 'normal', 'hard'].includes(v) ? v : 'normal'; emit('stats'); }
+
   /* ---------- 天気 ---------- */
   function rollWeather() {
     if (S.day === 0) { S.weather = { type: 'sunny', start: 0, end: 0 }; return; }
@@ -620,12 +680,11 @@ const Game = (function () {
     const prods = animalsDaily();
     // お手伝いさんの給料
     let wages = 0;
-    const paid = Math.min(S.helpers.length, Math.floor(S.coins / HELPER_WAGE));
-    while (S.helpers.length > paid) { const x = S.helpers.pop(); toast('給料が払えず、' + x.name + 'さんはお休みに入りました(解雇)', 'warn'); }
-    wages = paid * HELPER_WAGE; if (wages) spend(wages);
+    if (S.helpers.length) { wages = Math.min(S.coins, HELPER_WAGE * S.helpers.length); if (wages > 0) spend(wages); }
     if (isFestival()) { S.stats.festivals++; }
     // 注文の補充(空きがあれば)
     while (S.orders.length < 3) S.orders.push(genOrder());
+    newMissions();
     for (let j = 0; j < GRID; j++) for (let i = 0; i < GRID; i++) emit('tile', { i, j });
     rep.wages = wages;
     emit('newday', { report: rep, products: prods });
@@ -637,6 +696,7 @@ const Game = (function () {
     S.t += dt;
     if (precipActive() && S.rainDay !== S.day) { S.rainDay = S.day; waterAll(); }
     growAll(dt);
+    tickKiln(dt);
     while (Math.floor(S.t - 0.25) > S.day) { S.day++; newDay(); }
   }
   /** 朝6時まで時間を進める */
@@ -658,6 +718,7 @@ const Game = (function () {
 
   /* ---------- セーブ ---------- */
   function save() {
+    S.savedAt = Date.now();
     try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); return true; } catch (e) { return false; }
   }
   function loadSaved() {
@@ -687,6 +748,7 @@ const Game = (function () {
     animalCount, buyAnimal, pet, hireHelper, setAuto, helperTask,
     checkAch, tick, sleepTarget, buyUpgrade, save, loadSaved, hasSave, wipe, exportCode, parseCode, importState,
     rollFish, rollForage, catchFish, collectForage, dexCount, isNight,
+    missions, claimMission, craft, offline, setFishLevel, RECIPES_ORDER: RECIPE_ORDER,
     rand, randInt, pick, weather: () => S.weather
   };
   return api;

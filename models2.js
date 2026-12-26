@@ -53,22 +53,7 @@ Models.farmhouse = function () {
   for (const sx of [-3.56, 3.56]) { b.box(white, sx, 1.25, 0.2, 0.1, 1.3, 1.1); w.box('#cfe6f2', sx + Math.sign(sx) * 0.04, 1.35, 0.2, 0.05, 1.08, 0.86); }
   for (const x of [-1.7, 1.7]) { b.box(white, x, 1.25, -2.83, 1.1, 1.3, 0.1); w.box('#cfe6f2', x, 1.35, -2.89, 0.86, 1.08, 0.05); }
   g.add(meshOf(b.build())); g.add(meshOf(w.build(), MAT.window, false));
-  // 看板: 屋根に隠れないよう庭先に立て、文字は板の幅に合わせて縮める
-  {
-    const c = document.createElement('canvas'); c.width = 1024; c.height = 288;
-    const x = c.getContext('2d');
-    x.fillStyle = '#8a5a34'; x.fillRect(0, 0, 1024, 288);
-    x.fillStyle = '#f6ead0'; x.fillRect(28, 28, 968, 232);
-    x.strokeStyle = '#5e8f77'; x.lineWidth = 10; x.strokeRect(48, 48, 928, 192);
-    let fs = 130; do { x.font = 'bold ' + fs + 'px "Hiragino Mincho ProN", serif'; fs -= 4; } while (x.measureText('やすらぎ農園').width > 850);
-    x.fillStyle = '#3f2a18'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('やすらぎ農園', 512, 150);
-    const tex = new THREE.CanvasTexture(c); tex.encoding = THREE.sRGBEncoding; tex.anisotropy = 4;
-    const wood = new THREE.MeshStandardMaterial({ color: '#6b4429', roughness: 0.9 });
-    const face = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.8, emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: 0.2 });
-    const board = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.8, 0.12), [wood, wood, wood, wood, face, wood]);
-    board.position.set(-3.4, 1.35, 5.4); board.castShadow = true; g.add(board);
-    for (const dx of [-1.2, 1.2]) { const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 1.9, 8), wood); post.position.set(-3.4 + dx, 0.85, 5.32); post.castShadow = true; g.add(post); }
-  }
+  const sign = signMesh('やすらぎ農園', '#5e8f77', '#fffaf0', 2.3, 0.62); sign.position.set(-1.3, 2.95, 4.5); sign.rotation.x = 0.1; g.add(sign);
   g.userData.chimney = new THREE.Vector3(2.1, 6.6, -1.3);
   g.userData.radius = 5.5;
   return g;

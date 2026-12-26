@@ -21,7 +21,6 @@ const Input = {};
     cam.gdist = Math.max(10, Math.min(85, cam.gdist));
     cam.gtx = Math.max(-60, Math.min(60, cam.gtx)); cam.gtz = Math.max(-60, Math.min(60, cam.gtz));
   }
-  Input.focus = (x, z) => { cam.gtx = x; cam.gtz = z; cam.gdist = 24; };
   function panBy(dx, dz) { cam.gtx += dx; cam.gtz += dz; clampGoal(); }
   function panScreen(px, py) {
     const k = 2 * cam.dist * Math.tan(THREE.MathUtils.degToRad(21)) / (rect.height || 600);

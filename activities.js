@@ -85,6 +85,9 @@ const Activities = {};
   };
 
   const sp0 = () => World.dock.spot;
+  // 釣りの難しさ: やさしい(0) ・ ふつう(0.5) ・ むずかしい(1) の間を数値で補間する
+  const K = () => ({ easy: 0, normal: 0.5, hard: 1 })[Game.get().fishLevel] ?? 0.5;
+  const mix = (easyV, hardV) => easyV + (hardV - easyV) * K();
   function tip(out) {
     const p = Actors.farmerPos(), yaw = Actors.farmerYaw(), dk = World.dock;
     out.x = p.x + Math.sin(yaw) * 1.85; out.z = p.z + Math.cos(yaw) * 1.85; out.y = dk.y + 2.05; return out;
@@ -120,14 +123,14 @@ const Activities = {};
     if (st === 'reel') { fish.holding = down; return; }
     if (!down) return;
     if (st === 'bite') { hook(); return; }
-    if (st === 'wait') { return; }
+    if (st === 'wait') { if (K() < 0.5) return; miss('早すぎました…', 'うきが沈むまで、もう少し待ちましょう。'); Sound.sfx('error'); return; }
     if (st === 'result' || st === 'miss') Activities.again();
   };
   function hook() {
     const r = fish.reel, f = fish.cur;
     fish.state = 'reel'; fish.t = 0; fish.holding = false;
-    r.pos = 0.4; r.vel = 0; r.fp = 0.5; r.ft = 0.5; r.ftT = 0.3; r.prog = 0.45; r.time = 0;
-    r.zone = 0.52 - f.diff * 0.18;
+    r.pos = 0.4; r.vel = 0; r.fp = 0.5; r.ft = 0.5; r.ftT = 0.3; r.prog = mix(0.4, 0.32); r.time = 0;
+    r.zone = mix(0.5 - f.diff * 0.12, 0.34 - f.diff * 0.17);
     Sound.sfx('splash'); FX.drops(bobber.position.x, bobber.position.z, World.POND.level + 0.1, 16);
   }
   function miss(title, sub) { fish.state = 'miss'; fish.msg = title; fish.result = { title, sub }; bobber.visible = true; UI.fishChanged(); }
@@ -156,7 +159,7 @@ const Activities = {};
       if (k >= 1) {
         fish.state = 'wait'; fish.t = 0;
         const rainy = Game.precipActive() && Game.get().weather.type === 'rain';
-        fish.wait = R(2.6, 6.4) * (rainy ? 0.7 : 1) * (Game.isNight() ? 1.1 : 1);
+        fish.wait = R(mix(1.6, 2.6), mix(3.4, 6.4)) * (rainy ? 0.7 : 1) * (Game.isNight() ? 1 + 0.1 * K() : 1);
         fish.nibble = fish.wait * R(0.35, 0.7);
         Sound.sfx('splash'); FX.drops(tx, tz, wy + 0.1, 14);
         ring.visible = true; fish.ringT = 0; UI.fishChanged();
@@ -166,7 +169,7 @@ const Activities = {};
       if (fish.nibble > 0 && fish.t > fish.nibble) { fish.nibble = -1; bobber.position.y -= 0.1; Sound.sfx('nibble'); fish.ringT = 0; }
       if (fish.t > fish.wait) {
         fish.cur = Game.rollFish(); fish.state = 'bite'; fish.t = 0;
-        fish.bw = 3.2 - fish.cur.diff;
+        fish.bw = mix(4.2 - fish.cur.diff * 1.4, 1.7 - fish.cur.diff * 0.7);
         Sound.sfx('bite'); FX.drops(tx, tz, wy + 0.1, 10); fish.ringT = 0; UI.fishChanged();
       }
     } else if (st === 'bite') {
@@ -176,23 +179,23 @@ const Activities = {};
       const r = fish.reel, f = fish.cur; r.time += dt;
       // さかな: ときどき目標を変えて泳ぐ
       r.ftT -= dt;
-      if (r.ftT <= 0) { r.ft = Math.random(); r.ftT = R(0.9, 2.0) * (1.2 - f.diff * 0.5); }
-      const sp = 0.2 + f.diff * 0.55;
+      if (r.ftT <= 0) { r.ft = Math.random(); r.ftT = R(0.5, 1.5) * (1.2 - f.diff * 0.6); }
+      const sp = mix(0.16 + f.diff * 0.42, 0.35 + f.diff * 1.1);
       r.fp += Math.max(-sp * dt, Math.min(sp * dt, r.ft - r.fp));
       // あみ(ゾーン): 押すと右、離すと左へ
-      r.vel += (fish.holding ? 2.1 : -2.1) * dt; r.vel *= Math.pow(0.04, dt);
+      r.vel += (fish.holding ? 2.6 : -2.6) * dt; r.vel *= Math.pow(0.04, dt);
       r.pos += r.vel * dt;
       const half = r.zone / 2;
       if (r.pos < half) { r.pos = half; r.vel = Math.abs(r.vel) * 0.25; }
       if (r.pos > 1 - half) { r.pos = 1 - half; r.vel = -Math.abs(r.vel) * 0.25; }
       const inside = Math.abs(r.fp - r.pos) <= half;
       r.inside = inside;
-      r.prog += (inside ? 0.38 : -0.09 - f.diff * 0.05) * dt;
+      r.prog += (inside ? mix(0.3, 0.26) : mix(-0.1 - f.diff * 0.04, -0.2 - f.diff * 0.08)) * dt;
       if (inside && Math.random() < dt * 8) Sound.sfx('reel');
       bobber.position.set(tx + Math.sin(time * 30) * 0.08, wy - 0.02, tz + (r.fp - 0.5) * 1.6);
       if (Math.random() < dt * 7) FX.drops(bobber.position.x, bobber.position.z, wy + 0.1, 3);
       if (r.prog >= 1) succeed();
-      else if (r.prog <= 0 || r.time > 45) { miss('逃げられた…', 'さかなに気づかれてしまいました。'); Sound.sfx('error'); }
+      else if (r.prog <= 0 || r.time > mix(70, 28)) { miss('逃げられた…', 'さかなに気づかれてしまいました。'); Sound.sfx('error'); }
     } else if (st === 'miss') {
       bobber.position.set(tx, wy + 0.04, tz);
     }

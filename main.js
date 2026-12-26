@@ -5,6 +5,7 @@
 (function () {
   const $ = s => document.querySelector(s);
   const app = $('#app'), canvas = $('#gl');
+  let awaySec = 0;
   let started = false, last = 0, clock = 0, fpsAcc = 0, fpsN = 0, qualDrops = 0, qualTimer = 0, userQuality = false;
 
   function fatal(msg) {
@@ -23,12 +24,23 @@
     del(k) { try { sessionStorage.removeItem(k); } catch (e) { /* noop */ } }
   };
 
+  // オフライン対応: Service Worker を登録(対応していない環境では何もしない)
+  function registerOffline() {
+    try {
+      if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+        navigator.serviceWorker.register('sw.js').catch(() => {});
+      }
+    } catch (e) { /* noop */ }
+  }
+
   async function boot() {
+    registerOffline();
     if (typeof THREE === 'undefined') { fatal('3Dライブラリ(three.js)を読み込めませんでした。ネットワークを確認して、ページを再読み込みしてください。'); return; }
     const probe = document.createElement('canvas');
     if (!(probe.getContext('webgl2') || probe.getContext('webgl'))) { fatal('このブラウザでは3D表示(WebGL)が使えないようです。別のブラウザでお試しください。'); return; }
 
     const saved = Game.loadSaved();
+    awaySec = saved && saved.savedAt ? (Date.now() - saved.savedAt) / 1000 : 0;
     Game.init(saved || undefined);
 
     const q = ls.get('yasuragi-q'); userQuality = !!q;
@@ -91,6 +103,15 @@
     if (started) return;
     started = true;
     Sound.start();
+    // 留守の間の進み(最大2日ぶん)
+    if (awaySec > 30) {
+      const days = Math.min(2, awaySec / DAY_SECONDS);
+      UI._quiet = true;
+      const r = Game.offline(days);
+      UI._quiet = false;
+      UI.awayCard(r, awaySec);
+      awaySec = 0;
+    }
     app.classList.remove('title'); $('#title').hidden = true;
     Input.auto = false; Input.enabled = true;
     Input.setView({ gaz: 0.55, gpol: 0.95, gdist: 40, gtx: 0, gtz: 3 });

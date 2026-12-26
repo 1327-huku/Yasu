@@ -87,7 +87,6 @@ const Actors = {};
   const HCOL = [['#e8a1b5', '#8a5a4a', true], ['#8cc7a1', '#3b2c22', false], ['#f2c46a', '#6a3a2a', true], ['#9fb7e8', '#2e2a3a', false]];
   Actors.syncHelpers = function () {
     const list = Game.get().helpers;
-    if (helpers.length > list.length) { for (const h of helpers) scene.remove(h.ch.root); helpers = []; claimed.clear(); }
     while (helpers.length < list.length) {
       const i = helpers.length, c = HCOL[i % 4];
       const ch = Models.character({ shirt: c[0], hair: c[1], long: c[2], pants: '#5d6b86', hatCol: '#efd9a0', ribbon: '#5e8f77' });
