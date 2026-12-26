@@ -485,3 +485,105 @@ const Extra = (function () {
     if (cam && clock && cam.getBoundingClientRect().top < window.innerHeight / 2) cam.style.top = (clock.getBoundingClientRect().bottom + 8 - (cam.offsetParent ? cam.offsetParent.getBoundingClientRect().top : 0)) + 'px';
   }, 700);
 })();
+
+/* ---- わかりやすい操作: 収穫の設定・育ち具合・使い方、データ削除の安全化 ---- */
+(function () {
+  const $ = id => document.getElementById(id);
+  const BIG = 'display:block;width:100%;margin:10px 0;padding:16px;font-size:20px;font-weight:700;border-radius:14px;border:3px solid transparent;cursor:pointer;line-height:1.4;text-align:left;box-sizing:border-box';
+  const GREEN = BIG + ';background:#3b8f4a;color:#fff';
+  const CREAM = BIG + ';background:#fff;color:#222;border-color:#8a8a8a';
+  const GREY = 'display:block;width:100%;margin:14px 0 0;padding:12px;font-size:17px;font-weight:700;border-radius:12px;border:2px solid #888;background:#fff;color:#222;cursor:pointer';
+
+  // 大きめの小窓（閉じ方は3つ: ✕、下の「閉じる」、外側をタップ）
+  const wrap = document.createElement('div');
+  wrap.style.cssText = 'position:fixed;inset:0;z-index:950;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.4);padding:12px;box-sizing:border-box';
+  wrap.innerHTML = '<div id="kz-box" style="position:relative;width:min(94vw,420px);max-height:90vh;overflow:auto;box-sizing:border-box;padding:22px 18px 18px;border-radius:18px;background:#fffdf6;color:#222;font-family:sans-serif;font-size:19px;line-height:1.5;border:3px solid #3b8f4a;box-shadow:0 10px 40px rgba(0,0,0,.35)"><button id="kz-x" aria-label="閉じる" style="position:absolute;top:10px;right:10px;width:48px;height:48px;font-size:26px;font-weight:700;border:none;border-radius:24px;background:#e6e6e6;color:#222;cursor:pointer">✕</button><div id="kz-body" style="padding-right:50px"></div></div>';
+  document.body.appendChild(wrap);
+  const body = $('kz-body');
+  const close = () => { wrap.style.display = 'none'; };
+  $('kz-x').onclick = close;
+  wrap.addEventListener('click', e => { if (e.target === wrap) close(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+  const show = html => { body.innerHTML = html + '<button id="kz-close" style="' + GREY + '">閉じる（ゲームにもどる）</button>'; $('kz-close').onclick = close; wrap.style.display = 'flex'; };
+
+  // 収穫の設定
+  function harvestPanel() {
+    const on = !!Game.get().sellOnHarvest;
+    show('<h2 style="margin:0 0 6px;font-size:26px">収穫した作物の使い道</h2>' +
+      '<p style="margin:0 0 6px">どちらか一つを選んでください。</p>' +
+      '<button id="kz-sell" style="' + (on ? GREEN : CREAM) + '">' + (on ? '✅ ' : '') + 'すぐ売る<br><small style="font-size:16px;font-weight:400">収穫した瞬間にお金になります</small></button>' +
+      '<button id="kz-keep" style="' + (!on ? GREEN : CREAM) + '">' + (!on ? '✅ ' : '') + '持っておく<br><small style="font-size:16px;font-weight:400">倉庫に入ります。あとで市場で売れます</small></button>' +
+      '<p style="font-size:16px;color:#555">今の設定: <b>' + (on ? 'すぐ売る' : '持っておく') + '</b></p>');
+    $('kz-sell').onclick = () => { Game.setSellOnHarvest(true); Game.save(); Game.toast('収穫したらすぐ売るようにしました', 'good'); harvestPanel(); };
+    $('kz-keep').onclick = () => { Game.setSellOnHarvest(false); Game.save(); Game.toast('収穫物は倉庫に残すようにしました', 'good'); harvestPanel(); };
+  }
+
+  // 育ち具合（残り時間を畑ごとに表示）
+  let growTimer = null;
+  function growRows() {
+    const s = Game.get(), rows = [];
+    s.tiles.forEach((t, k) => {
+      if (!t || !t.c) return;
+      const need = Game.needDays(t), left = Math.max(0, need - t.g), pct = Math.min(100, Math.round(t.g / need * 100));
+      const name = (CROPS[t.c] && CROPS[t.c].name) || t.c;
+      const where = (Math.floor(k / GRID) + 1) + '行目 ' + (k % GRID + 1) + '列目';
+      const ripe = Game.isRipe(t);
+      rows.push('<div style="border:2px solid ' + (ripe ? '#3b8f4a' : '#cfc7b4') + ';background:' + (ripe ? '#eaf6e6' : '#fff') + ';border-radius:14px;padding:12px;margin:10px 0">' +
+        '<div style="font-size:20px;font-weight:700">' + name + '　<span style="font-size:15px;color:#555">' + where + '</span></div>' +
+        '<div style="height:20px;background:#e5e0d2;border-radius:10px;overflow:hidden;margin:8px 0"><div style="height:100%;width:' + pct + '%;background:' + (ripe ? '#3b8f4a' : '#e0a030') + '"></div></div>' +
+        '<div style="font-size:19px;font-weight:700;color:' + (ripe ? '#2d7a3a' : '#333') + '">' + (ripe ? '🌾 収穫できます！' : 'あと 約' + (Math.ceil(left * 10) / 10) + ' 日で収穫（' + pct + '%）') + '</div></div>');
+    });
+    return rows.length ? rows.join('') : '<p style="font-size:18px">今は育てている作物がありません。畑に種をまいてみましょう。</p>';
+  }
+  function growPanel() {
+    show('<h2 style="margin:0 0 4px;font-size:26px">作物の育ち具合</h2><p style="margin:0 0 4px;font-size:16px;color:#555">緑の枠は、収穫できる作物です。</p><div id="kz-grow">' + growRows() + '</div>');
+    clearInterval(growTimer);
+    growTimer = setInterval(() => { const g = $('kz-grow'); if (!g || wrap.style.display === 'none') return clearInterval(growTimer); g.innerHTML = growRows(); }, 1000);
+  }
+
+  // 使い方（わかりやすい4ステップ）
+  function helpPanel() {
+    const step = (n, title, text) => '<div style="display:flex;gap:12px;margin:14px 0"><div style="flex:0 0 40px;height:40px;border-radius:20px;background:#3b8f4a;color:#fff;font-size:22px;font-weight:700;display:flex;align-items:center;justify-content:center">' + n + '</div><div><div style="font-size:20px;font-weight:700">' + title + '</div><div style="font-size:18px">' + text + '</div></div></div>';
+    show('<h2 style="margin:0 0 6px;font-size:26px">あそびかた</h2>' +
+      step(1, '種をまく', '下の作物バーで育てたい作物を選び、畑のマスをタップします。') +
+      step(2, '残り時間を見る', '左下の「🌱 育ち具合」で、あと何日で収穫できるかわかります。') +
+      step(3, '収穫の使い道を決める', '左下の「🧺 収穫の設定」で、すぐ売るか持っておくかを選べます。') +
+      step(4, 'ちょっとした遊び', '「🎯 あそぶ」で遊ぶと、コインと毎日の目標のごほうびがもらえます。'));
+  }
+
+  // 下に並ぶ大きな3つのボタン
+  const bar = document.createElement('div');
+  bar.style.cssText = 'position:fixed;left:8px;bottom:calc(186px + env(safe-area-inset-bottom,0px));z-index:21;display:flex;flex-direction:column;gap:8px';
+  const mk = (label, fn) => { const b = document.createElement('button'); b.textContent = label; b.style.cssText = 'padding:10px 14px;font-size:16px;font-weight:700;border-radius:20px;border:2px solid #fff;background:#2f6b3b;color:#fff;box-shadow:0 3px 10px rgba(0,0,0,.3);text-align:left;cursor:pointer'; b.onclick = fn; bar.appendChild(b); };
+  mk('🧺 収穫の設定', harvestPanel);
+  mk('🌱 育ち具合', growPanel);
+  mk('❓ あそびかた', helpPanel);
+  document.body.appendChild(bar);
+
+  // データ削除: 小さく、確認の言葉を入れないと消えない
+  function confirmWipe(onOk) {
+    wrap.style.display = 'flex';
+    body.innerHTML = '<h2 style="margin:0 0 8px;font-size:24px;color:#b5452f">データを消しますか？</h2>' +
+      '<p style="margin:0 0 10px">今までの農園・お金・動物がすべて消えて、元に戻せません。</p>' +
+      '<p style="margin:0 0 6px">消す場合は、下の四角に <b>「消す」</b> と入力してください。</p>' +
+      '<input id="kz-word" placeholder="消す" style="font-size:20px;width:100%;box-sizing:border-box;padding:12px;border:2px solid #888;border-radius:10px">' +
+      '<button id="kz-do" disabled style="' + BIG.replace('left', 'center') + ';background:#b5452f;color:#fff;opacity:.4;text-align:center">消す</button>' +
+      '<button id="kz-no" style="' + GREY + '">やめる（消さない）</button>';
+    const w = $('kz-word'), go = $('kz-do');
+    w.oninput = () => { const ok = w.value.trim() === '消す'; go.disabled = !ok; go.style.opacity = ok ? 1 : .4; };
+    go.onclick = () => { if (w.value.trim() === '消す') onOk(); };
+    $('kz-no').onclick = close;
+    w.focus();
+  }
+  const wipeNow = () => { try { Game.wipe(); } catch (e) {} try { sessionStorage.setItem('yasuragi-autostart', '1'); } catch (e) {} location.reload(); };
+  // タイトルの「はじめから」（セーブがあるとき）と、設定の「データを消して最初から」を、確認付きに置きかえる
+  document.addEventListener('click', e => {
+    const n = e.target.closest && e.target.closest('#btn-new');
+    if (n && Game.hasSave && Game.hasSave()) { e.preventDefault(); e.stopImmediatePropagation(); confirmWipe(wipeNow); return; }
+    const r = e.target.closest && e.target.closest('#btn-reset');
+    if (r) { e.preventDefault(); e.stopImmediatePropagation(); confirmWipe(wipeNow); }
+  }, true);
+  const st = document.createElement('style');
+  st.textContent = '#btn-reset{font-size:12px !important;padding:4px 8px !important;opacity:.55;margin-top:14px !important;width:auto !important;box-shadow:none !important}';
+  document.head.appendChild(st);
+})();
