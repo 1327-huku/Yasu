@@ -396,7 +396,6 @@ const Extra = (function () {
   const open = document.createElement('button');
   open.textContent = '🎯 あそぶ';
   open.style.cssText = 'position:fixed;left:10px;bottom:calc(128px + env(safe-area-inset-bottom,0px));z-index:20;padding:9px 14px;font-size:14px;font-weight:700;border-radius:20px;border:2px solid #fff;background:#e9883a;color:#fff;box-shadow:0 3px 10px rgba(0,0,0,.3)';
-  document.body.appendChild(open);
   const wrap = document.createElement('div');
   wrap.style.cssText = 'position:fixed;inset:0;z-index:900;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.4)';
   wrap.innerHTML = '<div style="width:min(92vw,380px);max-height:88vh;overflow:auto;box-sizing:border-box;padding:16px;border-radius:18px;background:#fffaf0;color:#3d2b1c;touch-action:manipulation;user-select:none;-webkit-user-select:none"><button style="float:right;width:40px;height:40px;border:none;border-radius:20px;background:#eadfc6;font-size:20px;color:#3d2b1c">✕</button><div class="asobi-body"></div></div>';
@@ -551,14 +550,44 @@ const Extra = (function () {
       step(4, 'ちょっとした遊び', '「🎯 あそぶ」で遊ぶと、コインと毎日の目標のごほうびがもらえます。'));
   }
 
-  // 下に並ぶ大きな3つのボタン
-  const bar = document.createElement('div');
-  bar.style.cssText = 'position:fixed;left:8px;bottom:calc(186px + env(safe-area-inset-bottom,0px));z-index:21;display:flex;flex-direction:column;gap:8px';
-  const mk = (label, fn) => { const b = document.createElement('button'); b.textContent = label; b.style.cssText = 'padding:10px 14px;font-size:16px;font-weight:700;border-radius:20px;border:2px solid #fff;background:#2f6b3b;color:#fff;box-shadow:0 3px 10px rgba(0,0,0,.3);text-align:left;cursor:pointer'; b.onclick = fn; bar.appendChild(b); };
-  mk('🧺 収穫の設定', harvestPanel);
-  mk('🌱 育ち具合', growPanel);
-  mk('❓ あそびかた', helpPanel);
-  document.body.appendChild(bar);
+  // 左下のボタンは「メニュー」1つだけ。中で4つを選ぶ
+  const menuBtn = document.createElement('button');
+  menuBtn.textContent = '☰ メニュー';
+  menuBtn.style.cssText = 'position:fixed;left:10px;bottom:calc(128px + env(safe-area-inset-bottom,0px));z-index:21;padding:12px 18px;font-size:18px;font-weight:700;border-radius:22px;border:2px solid #fff;background:#2f6b3b;color:#fff;box-shadow:0 3px 10px rgba(0,0,0,.3);cursor:pointer';
+  document.body.appendChild(menuBtn);
+  function menuPanel() {
+    const B = 'display:block;width:100%;margin:10px 0;padding:16px;font-size:20px;font-weight:700;border-radius:14px;border:none;background:#3b8f4a;color:#fff;text-align:left;cursor:pointer';
+    show('<h2 style="margin:0 0 8px;font-size:26px">メニュー</h2>' +
+      '<button data-m="harvest" style="' + B + '">🧺 収穫した作物の使い道</button>' +
+      '<button data-m="grow" style="' + B + '">🌱 作物の育ち具合</button>' +
+      '<button data-m="play" style="' + B + '">🎯 あそぶ（ごほうびがもらえる）</button>' +
+      '<button data-m="help" style="' + B + '">❓ あそびかた</button>');
+    body.querySelectorAll('[data-m]').forEach(b => b.onclick = () => {
+      const k = b.dataset.m;
+      if (k === 'harvest') harvestPanel(); else if (k === 'grow') growPanel(); else if (k === 'help') helpPanel(); else { close(); open.click(); }
+    });
+  }
+  menuBtn.onclick = menuPanel;
+
+  // 作物をタップすると、残り時間を小さく表示する（収穫できるときは何もしない＝いつも通り収穫）
+  let bubble = null, bubbleTimer = null;
+  function showBubble(x, y, text) {
+    if (!bubble) { bubble = document.createElement('div'); bubble.style.cssText = 'position:fixed;z-index:940;pointer-events:none;padding:10px 14px;border-radius:14px;background:#fffdf6;color:#222;font-size:17px;font-weight:700;border:2px solid #3b8f4a;box-shadow:0 4px 14px rgba(0,0,0,.3);transform:translate(-50%,-120%);white-space:nowrap'; document.body.appendChild(bubble); }
+    bubble.textContent = text; bubble.style.left = x + 'px'; bubble.style.top = y + 'px'; bubble.style.display = 'block';
+    clearTimeout(bubbleTimer); bubbleTimer = setTimeout(() => { bubble.style.display = 'none'; }, 2600);
+  }
+  document.addEventListener('click', e => {
+    if (!e.target.closest || !e.target.closest('#gl')) return;
+    if (typeof Field === 'undefined' || typeof World === 'undefined' || !World.groundPoint) return;
+    const s = Game.get(), rect = e.target.getBoundingClientRect();
+    const p = World.groundPoint(e.clientX, e.clientY, rect); if (!p) return;
+    const tile = Field.tileAt(p.x, p.z); if (!tile || !tile.c) return;
+    const k = s.tiles.indexOf(tile); if (k < 0) return;
+    const name = (CROPS[tile.c] && CROPS[tile.c].name) || tile.c;
+    if (Game.isRipe(tile)) return;
+    const need = Game.needDays(tile), left = Math.max(0, need - tile.g), pct = Math.min(100, Math.round(tile.g / need * 100));
+    showBubble(e.clientX, e.clientY, name + '：あと約' + (Math.ceil(left * 10) / 10) + '日（' + pct + '%）');
+  }, false);
 
   // データ削除: 小さく、確認の言葉を入れないと消えない
   function confirmWipe(onOk) {
@@ -585,5 +614,14 @@ const Extra = (function () {
   }, true);
   const st = document.createElement('style');
   st.textContent = '#btn-reset{font-size:12px !important;padding:4px 8px !important;opacity:.55;margin-top:14px !important;width:auto !important;box-shadow:none !important}';
+  document.head.appendChild(st);
+})();
+
+/* ---- 釣りの文字を読みやすく（白・大きめ・影つき） ---- */
+(function () {
+  const st = document.createElement('style');
+  st.textContent = '.fh-sub{font-size:16px !important;font-weight:600 !important;color:#ffffff !important;text-shadow:0 1px 4px rgba(0,0,0,.85) !important;line-height:1.5 !important}' +
+    '.fh-msg{color:#ffffff !important;text-shadow:0 1px 4px rgba(0,0,0,.85) !important;font-size:23px !important}' +
+    '.fh-msg.hot{color:#ffe27a !important}';
   document.head.appendChild(st);
 })();
